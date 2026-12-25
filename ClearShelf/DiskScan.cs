@@ -71,7 +71,7 @@ sealed class DiskScan(bool demo)
     CancellationTokenSource? cancel;
     string root="";
     string state="";
-    int skipped;
+    int skipped,denied,links;
     long capacity,free;
     public string SystemDrive=>demo?@"C:\":Path.GetPathRoot(Environment.SystemDirectory)!;
     public string[] Drives()=>demo?[@"C:\",@"D:\"]:DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed && d.IsReady).Select(d=>d.Name).ToArray();
@@ -94,7 +94,7 @@ sealed class DiskScan(bool demo)
             root=drive;
             tree.Clear();
             oldFiles.Clear();
-            skipped=0;
+            skipped=denied=links=0;
             state="Сканирование";
             var start=new Branch(root,null);
             tree.Add(root,start);
@@ -139,8 +139,9 @@ sealed class DiskScan(bool demo)
                     if(directory.Attributes.HasFlag(FileAttributes.ReparsePoint))continue;
                     foreach(var entry in directory.EnumerateFileSystemInfos()){
                         running.Wait(token);
+                        if(folder.Parent==null && entry.Name.ToUpperInvariant() is "$RECYCLE.BIN" or "RECYCLER")continue;
                         if(entry.Attributes.HasFlag(FileAttributes.ReparsePoint)){
-                            lock(sync)if(!token.IsCancellationRequested)skipped++;
+                            lock(sync)if(!token.IsCancellationRequested){skipped++;links++;}
                             continue;
                         }
                         lock(sync){
@@ -159,7 +160,7 @@ sealed class DiskScan(bool demo)
                                     p.Files++;
                                 }
                                 if(f.Length>=500L*1024*1024 && f.LastWriteTimeUtc<cutoff &&
-                                    (f.Attributes & (FileAttributes.Hidden|FileAttributes.System))==0){
+                                    (f.Attributes & (FileAttributes.Hidden|FileAttributes.System))==0 && DiskActions.Reviewable(f.FullName)){
                                     oldFiles.Enqueue(new(f.FullName,f.Length,f.LastWriteTimeUtc),f.Length);
                                     if(oldFiles.Count>100)oldFiles.Dequeue();
                                 }
@@ -168,7 +169,7 @@ sealed class DiskScan(bool demo)
                         }
                     }
                 }catch(Exception e) when(e is IOException or UnauthorizedAccessException){
-                    lock(sync)if(!token.IsCancellationRequested)skipped++;
+                    lock(sync)if(!token.IsCancellationRequested){skipped++;if(e is UnauthorizedAccessException)denied++;}
                 }
                 if(stack.Count%64==0)Thread.Yield();
             }
@@ -207,7 +208,7 @@ sealed class DiskScan(bool demo)
                     direct=node.Direct.Sum(f=>f.Size),count=node.Direct.Count,
                     filesHere=paths.Contains(path+"|files")?node.Direct.OrderByDescending(f=>f.Size).ToArray():[]};
             }).ToArray();
-            return new{scanning,paused,drives=Drives(),root,state,capacity,free,skipped,scanned=tree[root].Files,nodes};
+            return new{scanning,paused,drives=Drives(),root,state,capacity,free,skipped,links,denied,scanned=tree[root].Files,nodes};
         }
     }
 }

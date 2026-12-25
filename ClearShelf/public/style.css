@@ -158,3 +158,26 @@ main .tableTitle .sortLabel{font-size:12px}
 .cleanupList .reviewPanel{padding:0 0 16px}.cleanupList .reviewPanel p{padding:0 12px;font-size:12px}
 .cleanupList summary{padding:10px 12px;font-size:13px}
 .cleanupList .candidate{border:0;font-size:12px}
+.popup{border-radius:15px;padding:7px;box-shadow:0 10px 38px #0003}
+.popup button{display:flex;align-items:center;gap:11px;border-radius:8px;font-size:13px;font-weight:500;height:32px}
+.popup button span{font:15px "Segoe MDL2 Assets";opacity:.9}
+.popup button:has(span):is(.danger),.popup button:nth-child(4){margin-top:7px;position:relative}
+.popup button.danger:before,.popup button:nth-child(4):before{content:"";position:absolute;top:-4px;left:8px;right:8px;height:1px;background:currentColor;opacity:.13}
+[data-theme=dark] .popup{background:#292d34}
+.popup button:hover{background:#8192a530}
+.binTools{display:flex;gap:8px;flex-wrap:wrap;margin:5px 0}
+.binTools button{font-size:12px;padding:5px 10px}
+.fullPanel{overflow:auto;padding:16px 5%;text-align:center;min-height:0}
+.fullPanel .fullStart{display:block;width:clamp(115px,23vh,190px);aspect-ratio:1;height:auto;margin:26px auto 36px;border-radius:50%;border:5px solid #42dbc4;color:white;font-size:25px;background:radial-gradient(circle at 50% 30%,#137d81,#12375d);box-shadow:0 0 0 9px #0eb7a522,0 12px 40px #00a59133}
+.fullPanel .fullStart:hover{filter:brightness(1.13)}
+.fullPanel label{display:inline-flex;gap:7px;align-items:center;padding:12px;cursor:pointer}
+.fullPanel .reviewGroup{display:flex;align-items:center;justify-content:space-between;width:100%;margin:10px auto;padding:13px 18px;background:#7692ad13;border:0;color:inherit}
+.fullPanel .reviewGroup:hover{background:#10b9a220}
+.fullPanel h2{margin-top:18px}
+.fullPanel .shade>div{width:min(830px,92vw);max-width:92vw;text-align:left}
+.reviewScroll{max-height:47vh;overflow:auto}
+.reviewTable{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+.reviewTable td,.reviewTable th{padding:8px;border-bottom:1px solid var(--line)}
+.reviewTable td:nth-child(2){overflow-wrap:anywhere}
+.reviewTable td:last-child{white-space:nowrap;text-align:right}
+.reviewTable tr:hover{background:#12a98a14}

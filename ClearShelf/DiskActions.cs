@@ -4,6 +4,10 @@ using System.Diagnostics;
 record DiskRequest(string Action,string[] Paths,string? Name);
 static class DiskActions
 {
+    internal static bool Reviewable(string path){
+        try{return Allowed(path);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){return false;}
+    }
     static bool Allowed(string path)
     {
         if(path.Split('\\').Any(part=>part.Equals("$Recycle.Bin",StringComparison.OrdinalIgnoreCase) ||

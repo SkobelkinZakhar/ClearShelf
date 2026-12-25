@@ -8,6 +8,10 @@ using System.Security.Cryptography;
 
 sealed class Host : Form
 {
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack=1)]
+    struct BinInfo { public int Length; public long Size,Count; }
+    [System.Runtime.InteropServices.DllImport("shell32.dll",ExactSpelling=true,CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int SHQueryRecycleBinW(string? root,ref BinInfo info);
     readonly WebApplication server;
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     readonly IComputer computer;
@@ -39,7 +43,7 @@ sealed class Host : Form
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.18";
+        Text = "ClearShelf 0.19";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -65,7 +69,7 @@ sealed class Host : Form
                 disk.Start(disk.SystemDrive);
                 if (browser) { Browser(); return; }
                 var view = new WebView2 {Dock=DockStyle.Fill,CreationProperties=new CoreWebView2CreationProperties {
-                    UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf","View") }};
+                    UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf",!manage && pc is not Demo?"ViewReadOnly":"View") }};
                 Controls.Add(view);
                 try { await view.EnsureCoreWebView2Async(); }
                 catch { if(smoke){Environment.ExitCode=44;Close();return;} Controls.Remove(view); view.Dispose(); Browser(); return; }
@@ -134,7 +138,12 @@ sealed class Host : Form
                         await Task.Delay(150);
                         await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[1].click()");
                         await Task.Delay(350);
-                        if(await view.ExecuteScriptAsync("!!document.querySelector('.backup') && document.querySelectorAll('.reviewPanel details').length===2")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.fullStart').click()");
+                        await Task.Delay(350);
+                        await view.ExecuteScriptAsync("document.querySelector('.reviewGroup').click()");
+                        await Task.Delay(180);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('.reviewTable tbody input')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.reviewClose').click()");
                         await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[2].click()");
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Orbit') && !document.querySelector('.remove')")!="true") break;
@@ -311,6 +320,27 @@ sealed class Host : Form
         {res.StatusCode=403;return;}
         if(path=="/reveal"){
             await res.WriteAsJsonAsync(disk.Reveal(r.Query["file"].ToString()));
+            return;
+        }
+        if(path=="/bin-info"){
+            var info=new BinInfo{Length=System.Runtime.InteropServices.Marshal.SizeOf<BinInfo>()};
+            bool ok=computer is Demo || SHQueryRecycleBinW(null,ref info)==0;
+            await res.WriteAsJsonAsync(new{ok,count=info.Count,size=info.Size,admin=manage && computer is not Demo});
+            return;
+        }
+        if(path is "/bin-open" or "/admin-view"){
+            bool launched=false;
+            try{
+                if(computer is not Demo && (manage || path=="/bin-open")){
+                    var start=path=="/bin-open"
+                        ?new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"shell:RecycleBinFolder")
+                        :new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"ClearShelf.exe"),"--preview"){Verb="runas"};
+                    start.UseShellExecute=true;
+                    Process.Start(start);
+                    launched=true;
+                }
+            }catch(System.ComponentModel.Win32Exception){}
+            await res.WriteAsJsonAsync(launched);
             return;
         }
         if(path=="/disk-progress"){await res.WriteAsJsonAsync(disk.Progress());return;}

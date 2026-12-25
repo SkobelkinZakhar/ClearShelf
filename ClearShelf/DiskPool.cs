@@ -56,7 +56,7 @@ sealed class DiskPool(bool demo)
         }
     }
     public void Pause(){lock(sync){paused=true;worker?.Pause();worker=null;}}
-    public bool Contains(string path){lock(sync)return active.Contains(path);}
+    public bool Contains(string path){lock(sync)return scans.Values.Any(scan=>scan.Contains(path));}
     public bool Reveal(string file){lock(sync)return scans.Values.Any(scan=>scan.Reveal(file));}
     public object Report(string[] paths){
         lock(sync)return active.Report(paths,scans.FirstOrDefault(x=>x.Value==worker).Key,paused);
