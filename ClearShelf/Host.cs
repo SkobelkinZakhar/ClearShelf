@@ -16,9 +16,10 @@ sealed class Host : Form
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     readonly IComputer computer;
     readonly bool manage;
-    readonly BackupList backups,temporary;
+    readonly BackupList backups,temporary,deep;
     readonly DiskPool disk;
     readonly Journal journal;
+    readonly StartupList startup;
     Preferences prefs;
     readonly SemaphoreSlim changes=new(1);
     readonly SemaphoreSlim settingsGate=new(1);
@@ -40,10 +41,12 @@ sealed class Host : Form
         disk=new DiskPool(pc is Demo);
         backups=new BackupList(pc is Demo);
         temporary=new BackupList(pc is Demo,true);
+        deep=new BackupList(pc is Demo,true){Deep=true};
         journal=new Journal(pc is Demo);
+        startup=new StartupList(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.19";
+        Text = "ClearShelf 0.20";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -84,6 +87,17 @@ sealed class Host : Form
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length")!="5") continue;
                         if(disk.Summary() is not object[] {Length:2})break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[7].click()");
+                        await Task.Delay(350);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('.startList tbody input')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.startList tbody input').click()");
+                        await Task.Delay(120);
+                        await view.ExecuteScriptAsync("document.querySelector('footer button').click()");
+                        await Task.Delay(160);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('dialog button.active')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('dialog button.active').click()");
+                        await Task.Delay(350);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.startList tbody input').length")!="0")break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
                         await Task.Delay(350);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.fileTree .branch').length===3")!="true")break;
@@ -138,9 +152,9 @@ sealed class Host : Form
                         await Task.Delay(150);
                         await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[1].click()");
                         await Task.Delay(350);
-                        await view.ExecuteScriptAsync("document.querySelector('.fullStart').click()");
+                        await view.ExecuteScriptAsync("document.querySelector('.reviewRefresh').click()");
                         await Task.Delay(350);
-                        await view.ExecuteScriptAsync("document.querySelector('.reviewGroup').click()");
+                        await view.ExecuteScriptAsync("document.querySelector('.fullPanel .sectionRow').click()");
                         await Task.Delay(180);
                         if(await view.ExecuteScriptAsync("!!document.querySelector('.reviewTable tbody input')")!="true")break;
                         await view.ExecuteScriptAsync("document.querySelector('.reviewClose').click()");
@@ -174,7 +188,7 @@ sealed class Host : Form
                             using var shot=File.Create(Path.Combine(AppContext.BaseDirectory,"preview.png"));
                             await view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,shot);
                         }
-                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[7].click()");
+                        await view.ExecuteScriptAsync("document.querySelector('.toolsBottom button').click()");
                         await Task.Delay(180);
                         await view.ExecuteScriptAsync("document.querySelectorAll('.themes button')[2].click()");
                         await Task.Delay(300);
@@ -202,10 +216,13 @@ sealed class Host : Form
                                 await Task.Delay(100);
                                 if(await view.ExecuteScriptAsync("document.querySelector('pre')?.textContent.includes('Aurora Studio')")=="true")
                                 {
+                                    if(await view.ExecuteScriptAsync("document.querySelector('dialog h2')?.textContent.includes('остались данные')")!="true")break;
+                                    await view.ExecuteScriptAsync("document.querySelector('dialog .controls button').click()");
+                                    await Task.Delay(150);
                                     await view.ExecuteScriptAsync("document.querySelector('.history button').click()");
                                     await Task.Delay(250);
                                     if(await view.ExecuteScriptAsync("document.querySelector('nav .on').textContent==='Недавние' && document.querySelector('article').scrollTop>0")!="true")break;
-                                    await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[7].click()");
+                                    await view.ExecuteScriptAsync("document.querySelector('.toolsBottom button').click()");
                                     await Task.Delay(200);
                                     if(await view.ExecuteScriptAsync("document.querySelector('#confirmation').checked")!="false")break;
                                     await view.ExecuteScriptAsync("document.querySelector('#confirmation').click()");
@@ -248,6 +265,11 @@ sealed class Host : Form
             client.DefaultRequestHeaders.Add("Origin",origin);
             if((await client.PostAsync(origin+"/list",null)).StatusCode!=HttpStatusCode.Forbidden) return 34;
             client.DefaultRequestHeaders.Add("Authorization","Bearer "+token);
+            if(startup.Read().Count!=3 || StartupList.Parse("cmd.exe")!=null || StartupList.Parse("\"C:\\Apps\\Demo.exe\" /start")==null)return 91;
+            startup.Change(["a"],false);
+            if(!startup.Read()[0].Delayed)return 92;
+            startup.Change(["a"],true);
+            if(startup.Read()[0].Delayed)return 93;
             var response=await client.PostAsync(origin+"/list",null);
             string body=await response.Content.ReadAsStringAsync();
             if(!body.Contains("Aurora Studio") || body.Contains("unins000")) return 35;
@@ -416,15 +438,30 @@ sealed class Host : Form
             }finally{settingsGate.Release();}
             return;
         }
-        bool changing=path is "/disk-action" or "/run" or "/clean" or "/recycle" or "/trash";
+        if(path=="/updates" && (manage || computer is Demo)){
+            await res.WriteAsJsonAsync(computer is Demo?"Aurora Studio    4.2 → 4.3":await Maintenance.Updates());
+            return;
+        }
+        if(path=="/status"){await res.WriteAsJsonAsync(Maintenance.Status(computer is Demo));return;}
+        if(path=="/settings-link"){await res.WriteAsJsonAsync(computer is not Demo && Maintenance.Open(r.Query["id"].ToString()));return;}
+        bool changing=path is "/startup-change" or "/disk-action" or "/run" or "/clean" or "/recycle" or "/trash" or "/full-trash";
         if(changing && !await changes.WaitAsync(0)){res.StatusCode=409;return;}
         try{await gate.WaitAsync(c.RequestAborted);}
         catch{if(changing)changes.Release();throw;}
         try
         {
-            bool temp=path is "/temporary" or "/trash";
-            var files=temp?temporary:backups;
-            if(path=="/disk-action" && (manage || computer is Demo)){
+            bool temp=path is "/temporary" or "/trash" or "/full-trash" or "/full-temporary";
+            var files=path is "/full-temporary" or "/full-trash"?deep:temp?temporary:backups;
+            if(path=="/startup")await res.WriteAsJsonAsync(startup.Read());
+            else if(path=="/startup-change" && (manage || computer is Demo)){
+                if(r.Query["reviewed"]!="1" || r.ContentLength is not (>0 and <8192)){res.StatusCode=400;return;}
+                var keys=await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body);
+                bool restore=r.Query["restore"]=="1";
+                string result=startup.Change(keys??[],restore);
+                journal.Add(restore?"Автозагрузка · без задержки":"Автозагрузка · 5 мин",result);
+                await res.WriteAsJsonAsync(result);
+            }
+            else if(path=="/disk-action" && (manage || computer is Demo)){
                 if(r.ContentLength is not (>0 and <1000000)){res.StatusCode=400;return;}
                 var action=await System.Text.Json.JsonSerializer.DeserializeAsync<DiskRequest>(r.Body,new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
                 if(action?.Action=="trash" && r.Query["reviewed"]!="1"){res.StatusCode=412;return;}
@@ -438,11 +475,11 @@ sealed class Host : Form
                 await res.WriteAsJsonAsync(new{files=candidates.Length,bytes=candidates.Sum(f=>f.Size)});
             }
             else if(path=="/history")await res.WriteAsJsonAsync(journal.Read());
-            else if(path is "/backups" or "/temporary")
+            else if(path is "/backups" or "/temporary" or "/full-temporary")
             {
                 await res.WriteAsJsonAsync(files.Read());
             }
-            else if((path is "/recycle" or "/trash") && (manage || computer is Demo))
+            else if((path is "/recycle" or "/trash" or "/full-trash") && (manage || computer is Demo))
             {
                 if(r.Query["reviewed"]!="1"){res.StatusCode=412;return;}
                 if(c.Request.ContentLength is not (>0 and <=32000)){res.StatusCode=400;return;}
@@ -480,19 +517,21 @@ sealed class Host : Form
                         everyone=item.Command.Contains("/allusers",StringComparison.OrdinalIgnoreCase)||item.Command.Contains("--system-level",StringComparison.OrdinalIgnoreCase),
                         force=item.Command.Contains("/ForceUninstall",StringComparison.OrdinalIgnoreCase),
                         measure=check.Group is "apps" or "games" && !shared.Contains(item.Folder.TrimEnd('\\')) && Measure.SafeFolder(item.Folder),
-                        after=removed.ContainsKey(item.Id),clean=check.Group=="leftovers"&&Cleanup.Eligible(item,computer)});
+                        after=removed.TryGetValue(item.Id,out var prior)&&prior==item&&errors==0,clean=check.Group=="leftovers"&&Cleanup.Eligible(item,computer)});
                     checkedFiles++;
                 }
+                deep.RemovedNames.Clear();
                 foreach(var old in removed.Values.ToArray())
                 {
                     if(rows.Any(a=>a.Id==old.Id) || errors>0)continue;
+                    if(!rows.Any(a=>a.Name.Equals(old.Name,StringComparison.OrdinalIgnoreCase)))deep.RemovedNames.Add(old.Name);
                     var matches=old.Remnants(computer.Exists);
                     if(matches.Length==0)continue;
                     var item=old with{Command="",Protected=true};
                     var key=previous.GetValueOrDefault(item)??Guid.NewGuid().ToString("N");
                     fresh.Add(key,item);
                     output.Add(new {key,item.Name,item.Publisher,item.Version,size="—",kb=0L,item.Date,item.Scope,item.Kind,
-                        group="leftovers",explanation="После исчезновения записи найдены папки по пути установки или названию. Они могут содержать личные или общие данные.",
+                        group="leftovers",after=true,explanation="После исчезновения записи найдены папки по пути установки или названию. Они могут содержать личные или общие данные.",
                         issue="",route="Возможные файлы после удаления",available=false});
                 }
                 inventory.Clear();
@@ -528,6 +567,7 @@ sealed class Host : Form
                 var outcome=p.IsStore && computer is WindowsComputer ? await StorePackages.Remove(p) : await Workflow.Execute(computer,p,_=>reviewed||!prefs.Confirm,()=>launched=true,reviewed&&p.OptionalComponent,reviewed);
                 journal.Add("Удаление · "+p.Name,outcome);
                 if(launched)removed[p.Id]=p;
+                else removed.Remove(p.Id);
                 await res.WriteAsJsonAsync(outcome);
             }
             else res.StatusCode=404;

@@ -92,7 +92,7 @@ static class Workflow
         try { code = await pc.Run(cmd); }
         catch(System.ComponentModel.Win32Exception e) { return e.NativeErrorCode==1223 ? "Отменено в Windows" : "Ошибка запуска: "+e.Message; }
         catch(Exception e) when(e is InvalidOperationException or IOException or UnauthorizedAccessException) { return "Запуск не подтверждён: "+e.Message; }
-        afterRun?.Invoke();
+        if(code==0)afterRun?.Invoke();
         var current = pc.Read(out var errors).FirstOrDefault(p => p.Id == item.Id);
         if(current?.Inspect(pc).Group=="leftovers")return $"Код выхода {code}. Папка и деинсталлятор исчезли. Запись перенесена в «Остатки».";
         if(current!=null && current.Inspect(pc) is {Available:false} stateNow)

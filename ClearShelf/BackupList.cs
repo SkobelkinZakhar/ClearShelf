@@ -11,11 +11,18 @@ sealed class BackupList(bool demo,bool temp=false)
         new("beta","Orbit Classic","Orbit.reg",1100,DateTime.UtcNow.AddDays(-42),false)];
     internal static bool Valid(string file)=>Regex.IsMatch(file,@"^\d{8}-\d{6}-(32|64)-[A-F0-9]{10}-[a-f0-9]{32}\.reg\z");
     string Root=>temp?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Temp"):Cleanup.Backups;
+    public bool Deep;
+    public HashSet<string> RemovedNames=new(StringComparer.OrdinalIgnoreCase);
     IEnumerable<CopyInfo> Candidates(){
         var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        foreach(var name in new[]{"Temp","CrashDumps","D3DSCache"}){
+        var names=new[]{"Temp","CrashDumps","D3DSCache",@"Microsoft\Windows\WER\ReportArchive"};
+        foreach(var name in names.Concat(Deep?RemovedNames:[]).Distinct(StringComparer.OrdinalIgnoreCase)){
+            bool residual=!names.Contains(name);
+            if(residual && (name.Length<3 || name.TrimEnd('.',' ')!=name || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
+                name.Equals("Microsoft",StringComparison.OrdinalIgnoreCase) || name.Equals("Packages",StringComparison.OrdinalIgnoreCase)))continue;
             var root=new DirectoryInfo(Path.Combine(local,name));
             if(!root.Exists || root.Parent!.Attributes.HasFlag(FileAttributes.ReparsePoint))continue;
+            if(residual && !DiskActions.Reviewable(root.FullName))continue;
             var options=new EnumerationOptions{RecurseSubdirectories=true,MaxRecursionDepth=6,IgnoreInaccessible=true,
                 AttributesToSkip=FileAttributes.System|FileAttributes.Hidden|FileAttributes.ReparsePoint|FileAttributes.ReadOnly};
             if(root.Attributes.HasFlag(FileAttributes.ReparsePoint))continue;
@@ -23,7 +30,8 @@ sealed class BackupList(bool demo,bool temp=false)
                 CopyInfo? row=null;
                 try{
                     var type=file.Extension.ToLowerInvariant();
-                    var category=(name,type) switch{
+                    var category=residual ? (type is ".tmp" or ".log" or ".dmp"?"После удаления · "+name:"") : (name,type) switch{
+                        (@"Microsoft\Windows\WER\ReportArchive",".wer")=>"Отчёты об ошибках",
                         ("D3DSCache",_)=>"Кэш DirectX",
                         ("Temp",".tmp")=>"Временные",
                         ("Temp",".log")=>"Журналы",
@@ -42,10 +50,39 @@ sealed class BackupList(bool demo,bool temp=false)
         }
     }
 
+    static IEnumerable<CopyInfo> Shortcuts(){
+        foreach(var id in new[]{Environment.SpecialFolder.Recent,Environment.SpecialFolder.DesktopDirectory,Environment.SpecialFolder.Programs}){
+            var path=Environment.GetFolderPath(id);
+            if(!Catalog.Local(path))continue;
+            var root=new DirectoryInfo(path);
+            if(!root.Exists || root.Attributes.HasFlag(FileAttributes.ReparsePoint) || !Catalog.Local(root.FullName))continue;
+            var recent=id==Environment.SpecialFolder.Recent;
+            var options=new EnumerationOptions{RecurseSubdirectories=id==Environment.SpecialFolder.Programs,MaxRecursionDepth=4,
+                AttributesToSkip=FileAttributes.System|FileAttributes.Hidden|FileAttributes.ReparsePoint|FileAttributes.ReadOnly};
+            foreach(var file in root.EnumerateFiles("*.lnk",options)){
+                CopyInfo? row=null;
+                try{
+                    if(file.LastWriteTimeUtc>DateTime.UtcNow.AddDays(-7)||file.CreationTimeUtc>DateTime.UtcNow.AddDays(-7))continue;
+                    if(!recent){
+                        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+                        string target=shell.CreateShortcut(file.FullName).TargetPath;
+                        if(!Catalog.Local(target)||!target.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||
+                            !string.Equals(Path.GetPathRoot(target),Path.GetPathRoot(Environment.SystemDirectory),StringComparison.OrdinalIgnoreCase))continue;
+                        try{File.GetAttributes(target);continue;}catch(FileNotFoundException){}catch(DirectoryNotFoundException){}
+                    }
+                    var hash=SHA256.HashData(Encoding.UTF8.GetBytes($"{file.FullName}|{file.Length}|{file.CreationTimeUtc.Ticks}|{file.LastWriteTimeUtc.Ticks}"));
+                    row=new(Convert.ToHexString(hash),file.Name,file.FullName,file.Length,file.LastWriteTimeUtc,false,
+                        recent?"История недавних документов · только ярлыки":"Ярлыки без программы");
+                }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or ArgumentException){}
+                if(row!=null)yield return row;
+            }
+        }
+    }
+
     public List<CopyInfo> Read()
     {
         if(demo)return [..samples];
-        if(temp)return Candidates().OrderByDescending(f=>f.Size).ToList();
+        if(temp)return Candidates().Concat(Deep?Shortcuts():[]).DistinctBy(f=>f.Key).OrderByDescending(f=>f.Size).ToList();
         var dir=new DirectoryInfo(Root);
         List<CopyInfo> result=[];
         if(!dir.Exists||dir.Attributes.HasFlag(FileAttributes.ReparsePoint)||dir.Parent!.Attributes.HasFlag(FileAttributes.ReparsePoint))return result;
