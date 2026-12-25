@@ -39,7 +39,7 @@ sealed class Host : Form
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.16";
+        Text = "ClearShelf 0.17";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -79,6 +79,7 @@ sealed class Host : Form
                     {
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length")!="5") continue;
+                        if(disk.Summary() is not object[] {Length:2})break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
                         await Task.Delay(350);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.fileTree .branch').length===3")!="true")break;
@@ -130,6 +131,11 @@ sealed class Host : Form
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Quartz') && !document.querySelector('.remove')")!="true") break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[3].click()");
+                        await Task.Delay(150);
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[2].click()");
+                        await Task.Delay(350);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('.backup') && document.querySelectorAll('.reviewPanel details').length===2")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.platforms button').click()");
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Orbit') && !document.querySelector('.remove')")!="true") break;
                         await view.ExecuteScriptAsync("document.querySelector('section button').click()");
@@ -390,9 +396,10 @@ sealed class Host : Form
             if(path=="/disk-action" && (manage || computer is Demo)){
                 if(r.ContentLength is not (>0 and <1000000)){res.StatusCode=400;return;}
                 var action=await System.Text.Json.JsonSerializer.DeserializeAsync<DiskRequest>(r.Body,new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+                if(action?.Action=="trash" && r.Query["reviewed"]!="1"){res.StatusCode=412;return;}
                 if(action?.Paths==null || action.Paths.Any(string.IsNullOrWhiteSpace)){res.StatusCode=400;return;}
                 running=true;
-                var result=computer is Demo?"Имитация выполнена":(string)Invoke(new Func<string>(()=>DiskActions.Run(disk,action,this)));
+                var result=computer is Demo?"Имитация выполнена":(string)Invoke(new Func<string>(()=>DiskActions.Run(disk,action)));
                 await res.WriteAsJsonAsync(result);
             }
             else if(path=="/recommendations"){
@@ -406,12 +413,11 @@ sealed class Host : Form
             }
             else if((path is "/recycle" or "/trash") && (manage || computer is Demo))
             {
+                if(r.Query["reviewed"]!="1"){res.StatusCode=412;return;}
                 if(c.Request.ContentLength is not (>0 and <=32000)){res.StatusCode=400;return;}
                 var keys=await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body);
                 running=true;
-                var count=(int)Invoke(new Func<int>(()=>files.Recycle(keys??[],items=>computer is Demo ||
-                    MessageBox.Show(this,temp?$"Переместить в корзину выбранные временные файлы ({items.Length})? Закройте работающие программы перед очисткой.":$"Переместить в корзину копии ({items.Length})?\r\nЗа последние 7 дней: {items.Count(i=>i.Recent)}.\r\nЕсли вы недавно удалили программу, сначала проверьте, что всё работает. Копии могут понадобиться для восстановления записей.",
-                    temp?"ClearShelf · Временные файлы":"ClearShelf · Резервные копии",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)));
+                var count=(int)Invoke(new Func<int>(()=>files.Recycle(keys??[],_=>true)));
                 if(count>0)journal.Add(temp?"Временные файлы":"Копии","В корзину · "+count);
                 await res.WriteAsJsonAsync(count);
             }
@@ -498,6 +504,7 @@ sealed class Host : Form
         finally {running=false;gate.Release();if(changing)changes.Release();}
     }
 }
+
 
 
 

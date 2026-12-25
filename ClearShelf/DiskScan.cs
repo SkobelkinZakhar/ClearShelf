@@ -43,7 +43,9 @@ sealed class DiskScan(bool demo)
         }
     }
 
-    public void Start(string drive){
+    public bool Started {get{lock(sync)return root!="";}}
+    public bool Finished {get{lock(sync)return state is "Готово" or "Ошибка чтения диска";}}
+    public void Start(string drive,Action complete){
         if(!Drives().Contains(drive))return;
         lock(sync){
             Stop();
@@ -69,10 +71,11 @@ sealed class DiskScan(bool demo)
                 }
                 oldFiles.Enqueue(new(Path.Combine(root,"Example.zip"),800L<<20,DateTime.UtcNow.AddDays(-200)),800L<<20);
                 state="Готово";
+                Task.Run(complete);
                 return;
             }
             capacity=free=0;
-            Task.Run(()=>Scan(start,token));
+            Task.Run(()=>{try{Scan(start,token);}finally{if(!token.IsCancellationRequested)complete();}});
         }
     }
 
@@ -150,7 +153,7 @@ sealed class DiskScan(bool demo)
         lock(sync)return new{root,state,skipped,scanned=tree[root].Files,size=tree[root].Bytes,
             old=oldFiles.UnorderedItems.Select(x=>x.Element).OrderByDescending(x=>x.Size).ToArray()};
     }
-    public object Report(string[] paths){
+    public object Report(string[] paths,string? scanning,bool paused){
         lock(sync){
             var nodes=paths.Prepend(root).Distinct().Where(tree.ContainsKey).Select(path=>{
                 var node=tree[path];
@@ -159,7 +162,7 @@ sealed class DiskScan(bool demo)
                     direct=node.Direct.Sum(f=>f.Size),count=node.Direct.Count,
                     filesHere=paths.Contains(path+"|files")?node.Direct.OrderByDescending(f=>f.Size).ToArray():[]};
             }).ToArray();
-            return new{drives=Drives(),root,state,capacity,free,skipped,scanned=tree[root].Files,nodes};
+            return new{scanning,paused,drives=Drives(),root,state,capacity,free,skipped,scanned=tree[root].Files,nodes};
         }
     }
 }

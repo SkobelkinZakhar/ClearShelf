@@ -17,7 +17,7 @@ static class DiskActions
         return true;
     }
 
-    public static string Run(DiskPool pool,DiskRequest request,Form owner)
+    public static string Run(DiskPool pool,DiskRequest request)
     {
         int count=0;
         try{
@@ -43,9 +43,6 @@ static class DiskActions
             var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if(paths.Any(p=>p.Length<=3 || (profile+"\\").StartsWith(p+"\\",StringComparison.OrdinalIgnoreCase) ||
                 (AppContext.BaseDirectory).StartsWith(p+"\\",StringComparison.OrdinalIgnoreCase)))return "Защищённая папка";
-            if(MessageBox.Show(owner,"Переместить в корзину вместе с содержимым? Выбрано "+paths.Length+
-                "\n\n"+string.Join("\n",paths.Take(8))+(paths.Length>8?"\n…":""),
-                "ClearShelf",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return "Отменено";
             foreach(var path in paths.OrderBy(p=>p.Length)){
                 if(!Path.Exists(path))continue;
                 if(!Allowed(path)||!pool.Contains(path))break;
@@ -59,3 +56,4 @@ static class DiskActions
         }
     }
 }
+
