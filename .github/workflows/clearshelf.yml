@@ -1,0 +1,23 @@
+name: ClearShelf
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ClearShelf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: msbuild ClearShelf.csproj /restore /p:Configuration=Release
+      - run: dotnet bin/Release/net8.0-windows10.0.18362.0/ClearShelf.dll --self-test
