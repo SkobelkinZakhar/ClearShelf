@@ -172,7 +172,7 @@ sealed class Host : Form
                         await Task.Delay(200);
                         await view.ExecuteScriptAsync("document.querySelectorAll('nav button')[1].click()");
                         await Task.Delay(200);
-                        await view.ExecuteScriptAsync("document.querySelector('main').style.height='440px'; document.querySelector('article').scrollTop=94; document.querySelector('input[type=checkbox]').click()");
+                        await view.ExecuteScriptAsync("document.querySelector('main').style.height='440px'; document.querySelector('article').scrollTop=94; document.querySelector('[data-key] input[type=checkbox]').click()");
                         await Task.Delay(200);
                         if(await view.ExecuteScriptAsync("document.querySelector('footer button').innerText.includes('(1)')")=="true")
                         {
