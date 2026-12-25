@@ -52,6 +52,8 @@ static class Checks
         var root=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var wizard=app with{Id=@"LocalMachine/Registry32\Example",Publisher="",Command=$"\"{root}\\Example\\maintenance.exe\" /U"};
         if(!wizard.RequiresReview || wizard.Plan()!=null || (wizard with{Id=@"CurrentUser/Default\Example"}).RequiresReview)return 90;
+        var storeApp=app with{Id="AppX/Mock",Kind="Store",Command=""};
+        if(!storeApp.Inspect(pc).Available || storeApp.Plan()!=null || Cleanup.Eligible(storeApp,pc))return 93;
         var center=app with {Id=@"CurrentUser/Default\GameCenter",Command=@"""C:\Demo\GameCenter\GameCenter.exe"" -uninstall -cp",Folder=@"C:\Demo\GameCenter"};
         pc.Missing=center.Plan()!.FileName; pc.MissingFolder=center.Folder;
         if(!Cleanup.Eligible(center,pc))return 76;

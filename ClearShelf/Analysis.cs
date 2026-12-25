@@ -33,7 +33,7 @@ partial record Package
 
     public Assessment Inspect(IComputer pc)
     {
-        if(IsStore)return new(Kind=="StoreGame"?"games":"apps","Управление пакетом через параметры Windows или приложение Xbox.","Удаление в Windows","Пакет Microsoft Store");
+        if(IsStore)return new(Kind=="StoreGame"?"games":"apps","Удаление пакета для текущего пользователя. Данные приложения могут быть потеряны.","","Пакет Microsoft Store");
         var reason=SystemReason();
         if(OptionalComponent && Plan(true) is {} optional)return new("system",CachedPackage()?"Скрытая зависимость. Издатель не предусматривает отдельное удаление. Основная программа может перестать работать.":reason,pc.Problem(optional),"Общий компонент");
         if(reason!="") return new("system",reason,"Защищено от удаления","Системный компонент");

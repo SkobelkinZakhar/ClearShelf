@@ -39,7 +39,7 @@ sealed class Host : Form
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.15";
+        Text = "ClearShelf 0.16";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -379,7 +379,7 @@ sealed class Host : Form
             }finally{settingsGate.Release();}
             return;
         }
-        bool changing=path is "/run" or "/clean" or "/recycle" or "/trash";
+        bool changing=path is "/disk-action" or "/run" or "/clean" or "/recycle" or "/trash";
         if(changing && !await changes.WaitAsync(0)){res.StatusCode=409;return;}
         try{await gate.WaitAsync(c.RequestAborted);}
         catch{if(changing)changes.Release();throw;}
@@ -387,7 +387,15 @@ sealed class Host : Form
         {
             bool temp=path is "/temporary" or "/trash";
             var files=temp?temporary:backups;
-            if(path=="/recommendations"){
+            if(path=="/disk-action" && (manage || computer is Demo)){
+                if(r.ContentLength is not (>0 and <1000000)){res.StatusCode=400;return;}
+                var action=await System.Text.Json.JsonSerializer.DeserializeAsync<DiskRequest>(r.Body,new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+                if(action?.Paths==null || action.Paths.Any(string.IsNullOrWhiteSpace)){res.StatusCode=400;return;}
+                running=true;
+                var result=computer is Demo?"Имитация выполнена":(string)Invoke(new Func<string>(()=>DiskActions.Run(disk,action,this)));
+                await res.WriteAsJsonAsync(result);
+            }
+            else if(path=="/recommendations"){
                 var candidates=temporary.Read().Where(f=>f.Suggested).OrderByDescending(f=>f.Size).Take(400).ToArray();
                 await res.WriteAsJsonAsync(new{files=candidates.Length,bytes=candidates.Sum(f=>f.Size)});
             }
@@ -477,10 +485,10 @@ sealed class Host : Form
                 bool launched=false;
                 if(computer is not Demo)prefs=Preferences.Load();
                 bool reviewed=r.Query["reviewed"]=="1";
-                if(!reviewed && (p.RequiresReview||p.OptionalComponent||prefs.Confirm||p.Command.Contains("/allusers",StringComparison.OrdinalIgnoreCase)
+                if(!reviewed && (p.IsStore||p.RequiresReview||p.OptionalComponent||prefs.Confirm||p.Command.Contains("/allusers",StringComparison.OrdinalIgnoreCase)
                     ||p.Command.Contains("--system-level",StringComparison.OrdinalIgnoreCase)||p.Command.Contains("/ForceUninstall",StringComparison.OrdinalIgnoreCase)))
                 {res.StatusCode=412;return;}
-                var outcome=await Workflow.Execute(computer,p,_=>reviewed||!prefs.Confirm,()=>launched=true,reviewed&&p.OptionalComponent,reviewed);
+                var outcome=p.IsStore && computer is WindowsComputer ? await StorePackages.Remove(p) : await Workflow.Execute(computer,p,_=>reviewed||!prefs.Confirm,()=>launched=true,reviewed&&p.OptionalComponent,reviewed);
                 journal.Add("Удаление · "+p.Name,outcome);
                 if(launched)removed[p.Id]=p;
                 await res.WriteAsJsonAsync(outcome);

@@ -21,6 +21,7 @@ sealed class DiskPool(bool demo)
     }
     public void Stop(){lock(sync)foreach(var scan in scans.Values)scan.Stop();}
     public void Pause(){lock(sync)active.Pause();}
+    public bool Contains(string path){lock(sync)return active.Contains(path);}
     public bool Reveal(string file){lock(sync)return scans.Values.Any(scan=>scan.Reveal(file));}
     public object Report(string[] paths){lock(sync)return active.Report(paths);}
     public object Summary(){lock(sync)return scans.Values.Select(scan=>scan.Summary()).ToArray();}

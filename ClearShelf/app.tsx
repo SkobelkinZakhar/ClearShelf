@@ -38,6 +38,27 @@ const total=(list:Row[])=>bytes(list.reduce((v,r)=>v+r.kb,0))
 type Info={diagnostic?:string,backup:string,folder:string,file?:string,folders:string[],registry:string}
 const defaults={theme:"system",confirm:true,compact:false,measure:true,icons:true,approximate:true,denseDisk:true}
 type Backup={category:string,suggested:boolean,key:string,name:string,file:string,size:number,created:string,recent:boolean}
+type Actions=Record<string,()=>void>
+function context(event:React.MouseEvent,actions:Actions){
+ event.preventDefault()
+ event.stopPropagation()
+ window.dispatchEvent(new CustomEvent("shelfMenu",{detail:{x:event.clientX,y:event.clientY,actions}}))
+}
+function Menu(){
+ const [menu,set]=useState<{x:number,y:number,actions:Actions}>()
+ useEffect(()=>{
+  const open=(event:Event)=>set((event as CustomEvent).detail)
+  const close=()=>set(undefined)
+  const escape=(event:KeyboardEvent)=>{if(event.key==="Escape")close()}
+  window.addEventListener("shelfMenu",open)
+  window.addEventListener("click",close)
+  window.addEventListener("scroll",close,true)
+  window.addEventListener("keydown",escape)
+  return ()=>{window.removeEventListener("shelfMenu",open);window.removeEventListener("click",close);window.removeEventListener("scroll",close,true);window.removeEventListener("keydown",escape)}
+ },[])
+ return menu?<div role="menu" className="popup" style={{left:Math.min(menu.x,innerWidth-230),top:Math.max(0,Math.min(menu.y,innerHeight-245))}}>
+ {Object.entries(menu.actions).map(([label,action])=><button role="menuitem" key={label} onClick={action}>{label}</button>)}</div>:null
+}
 function Backups({mode,temp=false,recommend=false}:{temp?:boolean,recommend?:boolean,mode:Data["mode"]}){
  const [items,set]=useState<Backup[]>([])
  const [keys,choose]=useState<string[]>([])
@@ -68,15 +89,15 @@ function Backups({mode,temp=false,recommend=false}:{temp?:boolean,recommend?:boo
  <dialog ref={prompt} className="shade" aria-labelledby="copies-title"><div role="dialog" aria-modal="true">
  <h2 id="copies-title">{all?"Выбрать все резервные копии?":"Имитировать очистку?"}</h2>
  {all?<><p>Будут отмечены все копии ({items.length}), включая созданные за последние 7 дней ({items.filter(a=>a.recent).length}).</p><div className="explain"><b>Недавно удаляли программы?</b><p>Сначала проверьте, что всё работает. Копии могут понадобиться для восстановления записей реестра.</p></div><p>Выбор сам по себе ничего не удаляет.</p></>:<p>Выбрано файлов в демо · {keys.length}</p>}
- <div className="controls"><button autoFocus onClick={()=>prompt.current?.close()}>Отмена</button><button className="active" onClick={()=>{prompt.current?.close();if(all)choose(items.map(a=>a.key));else recycle(true)}}>{all?"Выбрать все":"Имитировать"}</button></div></div></dialog>
+ <div className="controls"><button autoFocus onClick={()=>prompt.current?.close()}>Отмена</button><button className="active" onClick={()=>{prompt.current?.close();if(all)choose(items.slice(0,400).map(a=>a.key));else recycle(true)}}>{all?"Выбрать все":"Имитировать"}</button></div></div></dialog>
  {temp?<p className="caution">Старше 7 дней · автовыбор отмечает до 400 временных файлов и файлов кэша DirectX. Журналы и дампы выбираются вручную.</p>:<p className="caution"><b>Если недавно удаляли программы, сначала проверьте, что всё работает.</b><br/>Копии восстанавливают только записи реестра. Недавние копии помечены и не входят в автовыбор.</p>}
 
- <section>{temp&&mode!=="preview"&&<>
+ <section>{mode!=="preview"&&<input aria-label="Выбрать все до 400" type="checkbox" disabled={busy||!items.length} checked={!!items.length&&keys.length===Math.min(items.length,400)} onChange={e=>{if(!e.target.checked)choose([]);else if(temp)choose(items.slice(0,400).map(a=>a.key));else{setAll(true);prompt.current?.showModal()}}}/>}{temp&&mode!=="preview"&&<>
  <button disabled={busy} onClick={()=>{choose(items.filter(a=>a.suggested).slice(0,400).map(a=>a.key))}}>Автовыбор</button>
  <button disabled={busy} onClick={()=>choose(shown.slice(0,400).map(a=>a.key))}>Выбрать до 400</button></>}{!temp&&mode!=="preview"&&<button disabled={busy} onClick={()=>choose(items.filter(a=>!a.recent).slice(0,400).map(a=>a.key))}>Выбрать старше 7 дней</button>}
  {!temp&&mode!=="preview"&&<button disabled={busy||!items.length||items.length>400} onClick={()=>{setAll(true);prompt.current?.showModal()}}>Выбрать все</button>}
  <button disabled={busy} onClick={()=>choose([])}>Снять отметки</button><button disabled={busy} onClick={refresh}>Обновить</button></section>
- <article>{(temp?Array.from(new Set(items.map(a=>a.category))):[""]).map(category=>{const group=temp?shown.filter(a=>a.category===category):shown;const entries=group.map(a=><label className="backup" key={a.key}>
+ <article>{(temp?Array.from(new Set(items.map(a=>a.category))):[""]).map(category=>{const group=temp?shown.filter(a=>a.category===category):shown;const entries=group.map(a=><label className="backup" key={a.key} onContextMenu={e=>context(e,{"Копировать путь":()=>navigator.clipboard.writeText(a.file),...(mode!=="preview"?{"Выбрать":()=>choose([a.key])}:{})})}>
  <input type="checkbox" disabled={busy||mode==="preview"} checked={keys.includes(a.key)} onChange={e=>choose(e.target.checked?[...keys,a.key]:keys.filter(k=>k!==a.key))}/>
  <span><b>{a.name}</b> {a.recent&&<em>Недавняя</em>}<small style={{overflowWrap:"anywhere"}}>{a.file}</small></span><span>{new Date(a.created).toLocaleString("ru")}<small>{Math.ceil(a.size/1024)} КБ</small></span></label>);return temp?<details key={category}><summary><input type="checkbox" disabled={busy||mode==="preview"} checked={group.every(a=>keys.includes(a.key))} onChange={e=>{const rest=keys.filter(k=>!group.some(a=>a.key===k));choose(e.target.checked?[...rest,...group.map(a=>a.key)].slice(0,400):rest)}}/>{category} · {group.length} · {volume(group.reduce((sum,a)=>sum+a.size,0))} · выбрано {group.filter(a=>keys.includes(a.key)).length}</summary>{entries}</details>:entries})}
  {!items.length&&<p>{busy?"Чтение…":temp?"Старых временных файлов нет.":"Копий ClearShelf пока нет."}</p>}</article>
@@ -92,6 +113,10 @@ function volume(n:number){
 }
 const expanded=new Set<string>()
 function Disk({clean,dense}:{clean:()=>void,dense:boolean}){
+ const [selected,select]=useState<string[]>([])
+ const [notice,note]=useState("")
+ const [sort,order]=useState("size")
+ const [reverse,flip]=useState(true)
  const [report,setReport]=useState<Report>()
  const [error,setError]=useState(false)
  const timer=useRef(0),seq=useRef(0)
@@ -116,31 +141,56 @@ function Disk({clean,dense}:{clean:()=>void,dense:boolean}){
   else expanded.add(path)
   read()
  }
+ const displayed:string[]=[]
+ async function act(action:string,paths:string[]){
+  const name=action==="mkdir"?window.prompt("Название новой папки"):undefined
+  if(action==="mkdir"&&!name)return
+  try{
+   const result=await request("disk-action",undefined,JSON.stringify({action,paths,name}))
+   note(result)
+   if(result==="Папка создана"||result.startsWith("В корзине")||result.startsWith("Операция прервана")){
+    select([]);read(drive+"&reset=1")
+   }
+  }catch(e){note(String(e))}
+ }
+ function compare(a:Entry,b:Entry){
+  const value=sort==="name"?a.path.localeCompare(b.path,"ru",{numeric:true}):sort==="files"?a.files-b.files:a.size-b.size
+  return reverse?-value:value
+ }
  function row(key:string,name:string,size:number,files:number,parent:number,depth:number,leaf=false){
   const pct=parent?100*size/parent:0
-  return <button className={leaf?"leaf":"branch"} key={key} title={key} disabled={leaf} aria-expanded={leaf?undefined:expanded.has(key)} onClick={()=>toggle(key)}>
+  const group=key.endsWith("|files")
+  if(!group)displayed.push(key)
+  const checked=selected.includes(key)
+  return <div key={key} className={"diskLine"+(checked?" marked":"")} onContextMenu={e=>context(e,{
+   ...(!leaf?{[expanded.has(key)?"Свернуть":"Раскрыть"]:()=>toggle(key)}:{}),
+   ...(!group?{"Копировать путь":()=>navigator.clipboard.writeText(key),"В Проводнике":()=>act("show",[key]),...(!leaf?{"Создать папку":()=>act("mkdir",[key])}:{}),"В корзину":()=>act("trash",checked?selected:[key])}:{})
+  })}>
+  {!group&&<input type="checkbox" aria-label={name} checked={checked} onChange={e=>select(e.target.checked?[...selected,key]:selected.filter(p=>p!==key))}/>}
+  <button className={leaf?"leaf":"branch"} title={key} disabled={leaf} aria-expanded={leaf?undefined:expanded.has(key)} onClick={()=>toggle(key)}>
    <span style={{paddingLeft:depth*16+6}}>{leaf?"· ":expanded.has(key)?"▾ ":"▸ "}{name}</span>
    <strong>{volume(size)}</strong><span>{files.toLocaleString("ru")}</span>
-   <span className="ratio"><progress value={pct} max={100}/>{pct.toFixed(1)}%</span></button>
+   <span className="ratio"><progress value={pct} max={100}/>{pct.toFixed(1)}%</span></button></div>
  }
  function children(n:DiskNode,depth:number):React.ReactNode{
   const key=n.path+"|files"
   return <>
    {n.count>0&&row(key,"Файлы в папке",n.direct,n.count,n.size,depth)}
-   {expanded.has(key)&&n.filesHere.map(f=>row(n.path+"\\"+f.name,f.name,f.size,1,n.direct,depth+1,true))}
-   {n.folders.map(f=><div key={f.path}>{row(f.path,f.path.split("\\").pop()!,f.size,f.files,n.size,depth)}
+   {expanded.has(key)&&[...n.filesHere].sort((a,b)=>compare({path:a.name,size:a.size,files:1},{path:b.name,size:b.size,files:1})).map(f=>row(n.path+"\\"+f.name,f.name,f.size,1,n.direct,depth+1,true))}
+   {[...n.folders].sort(compare).map(f=><div key={f.path}>{row(f.path,f.path.split("\\").pop()!,f.size,f.files,n.size,depth)}
    {expanded.has(f.path)&&nodes.has(f.path)&&children(nodes.get(f.path)!,depth+1)}</div>)}
   </>
  }
  return <>
- <div className="platforms">{d.drives.map(root=><button key={root} className={root===d.root?"active":""} onClick={()=>read("drive="+encodeURIComponent(root))}>{root}</button>)}
+ <div className="platforms">{d.drives.map(root=><button key={root} className={root===d.root?"active":""} onClick={()=>{select([]);note("");read("drive="+encodeURIComponent(root))}}>{root}</button>)}
  {d.state!=="Готово"&&<button onClick={()=>read(d.state==="Сканирование"?"stop=1":drive)}>{d.state==="Сканирование"?"Пауза":"Продолжить"}</button>}
  <button onClick={()=>read(drive+"&reset=1")}>Пересчитать</button><button onClick={()=>{expanded.clear();read()}}>Свернуть всё</button><button onClick={clean}>Полная очистка</button></div>
  <div className="scan">{d.state==="Сканирование"&&<progress/>}{d.state} · {d.scanned.toLocaleString("ru")} файлов · {volume(d.nodes[0].size)} · пропущено {d.skipped}</div>
  <article className={dense?"fileTree dense":"fileTree"}>
- <div className="treeHead"><b>Папка или файл</b><b>Размер</b><b>Файлы</b><b>Доля в папке</b></div>
- {children(d.nodes[0],0)}</article>
- <footer>{d.root} · свободно {volume(d.free)} из {volume(d.capacity)}</footer></>
+ {(()=>{const body=children(d.nodes[0],0)
+ return <><div className="treeHead"><input type="checkbox" aria-label="Выбрать все видимые" checked={!!displayed.length&&displayed.every(p=>selected.includes(p))} onChange={e=>select(e.target.checked?displayed:[])}/>
+ {["name","size","files","share"].map((id,i)=><b key={id} onClick={()=>{flip(sort===id?!reverse:id!=="name");order(id)}}>{["Папка или файл","Размер","Файлы","Доля в папке"][i]} {sort===id?reverse?"↓":"↑":""}</b>)}</div>{body}</>})()}</article>
+ <footer>{notice||d.root} {selected.length>0&&<button disabled={selected.length>400} onClick={()=>act("trash",selected)}>В корзину ({selected.length})</button>} · свободно {volume(d.free)} из {volume(d.capacity)}</footer></>
 }
 function Review({demo}:{demo:boolean}){
  const [reports,set]=useState<Summary[]>([])
@@ -291,7 +341,7 @@ function App(){
    inspect(undefined)
    select(items.map(a=>a.key))
    remember(false)
-   if(cleanup?mode==="demo":prefs.confirm||items.some(a=>a.reviewCommand||a.everyone||a.force||a.group==="system"))confirm(true)
+   if(cleanup?mode==="demo":prefs.confirm||items.some(a=>store(a)||a.reviewCommand||a.everyone||a.force||a.group==="system"))confirm(true)
    else run(items)
  }
  const list=useRef<HTMLElement>(null)
@@ -356,11 +406,11 @@ function App(){
  const loaded=Object.keys(icons).length
  if(offline)return <div className="offline"><h1>ClearShelf</h1><h2>Подключение прервано</h2><p>{offline}</p><p>Если удаление уже началось, проверьте результат перед повтором. Команды автоматически не повторяются.</p><button className="active" onClick={()=>location.reload()}>Подключиться снова</button></div>
  return <div className={prefs.compact?"shell compact":"shell"}>
- <aside><strong><i><Glyph n={7}/></i>ClearShelf</strong>
+ <Menu/><aside><strong><i><Glyph n={7}/></i>ClearShelf</strong>
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===5?9:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.15 · BCU</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.16 · BCU</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" из "+count.found:"проверено "+count.visited+" · найдено "+count.found}</div>:
@@ -388,7 +438,7 @@ function App(){
  <p>Если выключить, кнопка «Удалить» сразу запускает деинсталлятор. Для принудительного удаления и команд с /allusers подтверждение останется.</p>
  <p>Очистка реестра, запросы Windows и окна самих программ управляются отдельно.</p>
  <button disabled={saving} onClick={()=>save(defaults)}>Вернуть настройки по умолчанию</button>
- </article>:page===4?<article className="history">{archive?past.length?past.map((s,i)=><pre key={i}>{s}</pre>):<p>Журнал пока пуст.</p>:log.length?log.map((s,i)=><pre key={i}>{s}</pre>):<p>В этом сеансе действий пока нет.</p>}<button disabled={busy} onClick={resume}>Вернуться к {["программам","играм","компонентам","очистке"][back.current?.page??0]}</button></article>:<>
+ </article>:page===4?<article className="history">{archive?past.length?past.map((s,i)=><pre key={i} onContextMenu={e=>context(e,{"Копировать":()=>navigator.clipboard.writeText(s)})}>{s}</pre>):<p>Журнал пока пуст.</p>:log.length?log.map((s,i)=><pre key={i} onContextMenu={e=>context(e,{"Копировать":()=>navigator.clipboard.writeText(s)})}>{s}</pre>):<p>В этом сеансе действий пока нет.</p>}<button disabled={busy} onClick={resume}>Вернуться к {["программам","играм","компонентам","очистке"][back.current?.page??0]}</button></article>:<>
  {page===2&&<div className="platforms">{["Все","Windows","Зависимости","Драйверы","Другие"].map(n=><button key={n} className={category===n?"active":""} onClick={()=>{setCategory(n);select([]);search("");filter(0)}}>{n}</button>)}</div>}
  {page===1&&<div className="platforms">{["Все","Steam","Battle.net","Epic Games","GOG","Riot Games","Ubisoft Connect","EA","Xbox","Другие"].map(p=><button key={p} className={p===platform?"active":""} onClick={()=>{source(p);select([]);search("");filter(0)}}>{p}</button>)}</div>}
  <nav>{labels.map((n,i)=><button key={i} className={tab===i?"on":""} onClick={()=>{filter(i);select([]);if(i===2&&!cleanup){order("size");direction(true)}}}>{n}</button>)}
@@ -401,8 +451,8 @@ function App(){
  <section><label><Glyph n={6}/><input type="search" placeholder="Название или издатель" value={query} onChange={e=>{search(e.target.value);select([])}}/></label>
  {cleanup&&actionable&&<button disabled={busy||!matches.length} onClick={()=>select(matches.every(a=>selected.includes(a.key))?[]:matches.map(a=>a.key))}>{matches.length&&matches.every(a=>selected.includes(a.key))?"Снять отметки":"Автовыбор ("+matches.length+")"}</button>}
  <button disabled={busy} onClick={()=>reload()}><Glyph n={5}/>Обновить</button></section>
- <article ref={list} onWheel={()=>restoring.current=false} onPointerDown={()=>restoring.current=false} onTouchStart={()=>restoring.current=false} key={page+"-"+tab+"-"+query}><div className="row head">{["name","version","size","date"].map((field,i)=><span key={field}><button aria-label={"Сортировка: "+["Название","Версия","Размер","Установка"][i]} onClick={()=>sortBy(field)}>{["Название","Версия","Размер","Установка"][i]} {sort===field?(descending?"↓":"↑"):"↕"}</button></span>)}<span>Действие</span></div>
- {visible.map(a=><div key={a.key} data-key={a.key} className={"row "+(selected.includes(a.key)?"chosen":"")}>
+ <article ref={list} onWheel={()=>restoring.current=false} onPointerDown={()=>restoring.current=false} onTouchStart={()=>restoring.current=false} key={page+"-"+tab+"-"+query}><div className="row head">{["name","version","size","date"].map((field,i)=><span key={field}>{i===0&&actionable&&<input type="checkbox" aria-label="Выбрать все доступные" disabled={busy||!matches.length} checked={matches.length>0&&matches.every(a=>selected.includes(a.key))} onChange={e=>select(e.target.checked?matches.map(a=>a.key):[])}/>}<button aria-label={"Сортировка: "+["Название","Версия","Размер","Установка"][i]} onClick={()=>sortBy(field)}>{["Название","Версия","Размер","Установка"][i]} {sort===field?(descending?"↓":"↑"):"↕"}</button></span>)}<span>Действие</span></div>
+ {visible.map(a=><div key={a.key} data-key={a.key} onContextMenu={e=>{if(!busy)context(e,{"Сведения":()=>inspect(a),"Копировать название":()=>navigator.clipboard.writeText(a.name),...(actionable&&can(a)?{"Выбрать":()=>select([a.key]),"Проверить и удалить":()=>{select([a.key]);confirm(true)}}:{})})}} className={"row "+(selected.includes(a.key)?"chosen":"")}>
  <div>{actionable&&<input type="checkbox" aria-label={a.name} disabled={busy||!can(a)} checked={selected.includes(a.key)} onChange={e=>select(e.target.checked?[...selected,a.key]:selected.filter(k=>k!==a.key))}/>}
  <button className="name" disabled={busy} onClick={()=>inspect(a)}>{icon(a)}<span title={a.name}>{a.name}<small>{page===1?a.platform+" · ":""}{a.publisher||"Издатель неизвестен"}</small></span></button></div>
  <span title={a.version}>{a.version||"—"}</span><span title={a.measured?"Сумма размеров файлов в папке установки":a.kb?"Оценка из реестра":"Нет данных"}>{cleanup?"—":a.measured&&a.kb===0?"0 Б":(a.measured||!a.kb?"":"≈ ")+bytes(a.kb)}</span><span title={a.folderDate&&a.date?"Примерно · дата создания папки программы":"Дата из реестра"}>{a.folderDate&&a.date?"≈ ":""}{a.date.split("-").reverse().join(".")||"—"}</span>
@@ -420,8 +470,8 @@ function App(){
   {detail.group==="leftovers"&&<p>{detail.clean?"Можно убрать запись из списка Windows. Файлы останутся на месте.":"Только просмотр. Для этой записи нельзя подтвердить безопасную очистку."}</p>}
  {!detail.available&&page<2&&mode!=="demo"&&<><button disabled={notice==="Поиск…"} onClick={()=>{note("Поиск…");request("settings?key="+detail.key).then(note).catch(e=>note(e.message))}}>Найти в Windows ↗</button><small role="status">{notice}</small></>}</>:<>
  <p>{mode==="demo"?"Имитация без изменений на компьютере.":"Деинсталляторы могут удалить настройки и данные программ."}</p>
- {chosen.map(a=><div className="check" key={a.key}>{icon(a)}<div><b>{a.name}</b><small>{a.version} · {a.publisher||a.scope}</small>{a.group==="system"&&<strong>Общая библиотека. Другие программы могут перестать запускаться. Проверьте зависимости перед удалением.</strong>}{a.everyone&&<strong>Для всех пользователей компьютера</strong>}{a.reviewCommand&&<><strong>Проверьте команду мастера издателя перед запуском</strong><small>{a.reviewCommand}</small></>}{a.force&&<strong>Принудительное удаление</strong>}</div></div>)}
- {!cleanup&&!chosen.some(a=>a.reviewCommand||a.force||a.everyone||a.group==="system")&&<label className="remember"><input id="skip" type="checkbox" checked={skip} onChange={e=>remember(e.target.checked)}/>Больше не показывать</label>}
+ {chosen.map(a=><div className="check" key={a.key}>{icon(a)}<div><b>{a.name}</b><small>{a.version} · {a.publisher||a.scope}</small>{a.group==="system"&&<strong>Общая библиотека. Другие программы могут перестать запускаться. Проверьте зависимости перед удалением.</strong>}{store(a)&&<strong>Удалить из текущего профиля. Данные приложения могут быть потеряны.</strong>}{a.everyone&&<strong>Для всех пользователей компьютера</strong>}{a.reviewCommand&&<><strong>Проверьте команду мастера издателя перед запуском</strong><small>{a.reviewCommand}</small></>}{a.force&&<strong>Принудительное удаление</strong>}</div></div>)}
+ {!cleanup&&!chosen.some(a=>store(a)||a.reviewCommand||a.force||a.everyone||a.group==="system")&&<label className="remember"><input id="skip" type="checkbox" checked={skip} onChange={e=>remember(e.target.checked)}/>Больше не показывать</label>}
  {skip&&<small>Вернуть подтверждение можно в «Настройки → Удаление программ».</small>}
  </>}
  <div className="controls"><button autoFocus disabled={saving} onClick={close}>{detail?"Закрыть":"Отмена"}</button>

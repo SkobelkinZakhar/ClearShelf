@@ -10,6 +10,14 @@ sealed class DiskScan(bool demo)
     }
     record FileRow(string Name,long Size,DateTime Modified);
     readonly PriorityQueue<FileRow,long> oldFiles=new();
+    public bool Contains(string path){
+        lock(sync){
+            if(path.Length<=3)return false;
+            if(tree.ContainsKey(path))return true;
+            return tree.TryGetValue(Path.GetDirectoryName(path)??"",out var parent)
+                && parent.Direct.Any(f=>f.Name==Path.GetFileName(path));
+        }
+    }
     public bool Reveal(string file){
         lock(sync){
             if(demo || !oldFiles.UnorderedItems.Any(x=>x.Element.Name==file) || !File.Exists(file))return false;
