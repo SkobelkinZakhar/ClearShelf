@@ -18,7 +18,7 @@ async function request(path:string,signal?:AbortSignal,body?:string){
  if(!res.ok) throw Error(res.status===409?"Операция уже выполняется":"Сеанс изменился. Откройте ClearShelf заново.")
  return res.json()
 }
-const pages=["Программы","Игры","Компоненты","Очистка","История","Настройки","Резервные копии"]
+const pages=["Программы","Игры","Компоненты","Очистка","История","Настройки","Резервные копии","Место на диске"]
 const groups=["apps","games","system","leftovers"]
 const paths=[
  "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -37,7 +37,7 @@ const bytes=(kb:number)=>kb? (kb>=1048576?(kb/1048576).toLocaleString("ru",{maxi
 const total=(list:Row[])=>bytes(list.reduce((v,r)=>v+r.kb,0))
 type Info={diagnostic?:string,backup:string,folder:string,file?:string,folders:string[],registry:string}
 const defaults={theme:"system",confirm:true,compact:false,measure:true,icons:true,approximate:true}
-type Backup={key:string,name:string,file:string,size:number,created:string,recent:boolean}
+type Backup={category:string,suggested:boolean,key:string,name:string,file:string,size:number,created:string,recent:boolean}
 function Backups({mode,temp=false,recommend=false}:{temp?:boolean,recommend?:boolean,mode:Data["mode"]}){
  const [items,set]=useState<Backup[]>([])
  const [keys,choose]=useState<string[]>([])
@@ -45,10 +45,12 @@ function Backups({mode,temp=false,recommend=false}:{temp?:boolean,recommend?:boo
  const [busy,lock]=useState(false)
  const prompt=useRef<HTMLDialogElement>(null)
  const [all,setAll]=useState(true)
+ const [kind,changeKind]=useState("Все")
+ const shown=items.filter(a=>kind==="Все"||a.category===kind)
  const picked=items.filter(a=>keys.includes(a.key))
  async function refresh(){
   lock(true)
-  try{const next:Backup[]=await request(temp?"temporary":"backups");set(next);choose(recommend&&mode!=="preview"?next.sort((a,b)=>b.size-a.size).slice(0,400).map(a=>a.key):[])}catch{tell("Не удалось получить список. Попробуйте обновить список.")}
+  try{const next:Backup[]=await request(temp?"temporary":"backups");set(next);choose(recommend&&mode!=="preview"?next.filter(a=>a.suggested).sort((a,b)=>b.size-a.size).slice(0,400).map(a=>a.key):[])}catch{tell("Не удалось получить список. Попробуйте обновить список.")}
   finally{lock(false)}
  }
  useEffect(()=>{refresh()},[])
@@ -67,17 +69,71 @@ function Backups({mode,temp=false,recommend=false}:{temp?:boolean,recommend?:boo
  <h2 id="copies-title">{all?"Выбрать все резервные копии?":"Имитировать очистку?"}</h2>
  {all?<><p>Будут отмечены все копии ({items.length}), включая созданные за последние 7 дней ({items.filter(a=>a.recent).length}).</p><div className="explain"><b>Недавно удаляли программы?</b><p>Сначала проверьте, что всё работает. Копии могут понадобиться для восстановления записей реестра.</p></div><p>Выбор сам по себе ничего не удаляет.</p></>:<p>Выбрано файлов в демо · {keys.length}</p>}
  <div className="controls"><button autoFocus onClick={()=>prompt.current?.close()}>Отмена</button><button className="active" onClick={()=>{prompt.current?.close();if(all)choose(items.map(a=>a.key));else recycle(true)}}>{all?"Выбрать все":"Имитировать"}</button></div></div></dialog>
- {temp?<p className="caution">Свободные файлы .tmp, логи и дампы старше семи дней в папке Temp вашего профиля. Проверьте выбор перед очисткой.</p>:<p className="caution"><b>Если недавно удаляли программы, сначала проверьте, что всё работает.</b><br/>Копии восстанавливают только записи реестра. Недавние копии помечены и не входят в автовыбор.</p>}
- <section>{!temp&&mode!=="preview"&&<button disabled={busy} onClick={()=>choose(items.filter(a=>!a.recent).slice(0,400).map(a=>a.key))}>Выбрать старше 7 дней</button>}
+ {temp?<p className="caution">Старше 7 дней · автовыбор отмечает до 400 временных файлов и файлов кэша DirectX. Журналы и дампы выбираются вручную.</p>:<p className="caution"><b>Если недавно удаляли программы, сначала проверьте, что всё работает.</b><br/>Копии восстанавливают только записи реестра. Недавние копии помечены и не входят в автовыбор.</p>}
+ {temp&&<div className="platforms">{["Все","Временные","Кэш DirectX","Журналы","Дампы"].map(k=><button key={k} className={kind===k?"active":""} onClick={()=>changeKind(k)}>{k} ({items.filter(a=>k==="Все"||a.category===k).length})</button>)}</div>}
+ <section>{temp&&mode!=="preview"&&<>
+ <button disabled={busy} onClick={()=>{changeKind("Все");choose(items.filter(a=>a.suggested).slice(0,400).map(a=>a.key))}}>Автовыбор</button>
+ <button disabled={busy} onClick={()=>choose(shown.slice(0,400).map(a=>a.key))}>Выбрать показанные</button></>}{!temp&&mode!=="preview"&&<button disabled={busy} onClick={()=>choose(items.filter(a=>!a.recent).slice(0,400).map(a=>a.key))}>Выбрать старше 7 дней</button>}
  {!temp&&mode!=="preview"&&<button disabled={busy||!items.length||items.length>400} onClick={()=>{setAll(true);prompt.current?.showModal()}}>Выбрать все</button>}
  <button disabled={busy} onClick={()=>choose([])}>Снять отметки</button><button disabled={busy} onClick={refresh}>Обновить</button></section>
- <article>{items.map(a=><label className="backup" key={a.key}>
+ <article>{shown.map(a=><label className="backup" key={a.key}>
  <input type="checkbox" disabled={busy||mode==="preview"} checked={keys.includes(a.key)} onChange={e=>choose(e.target.checked?[...keys,a.key]:keys.filter(k=>k!==a.key))}/>
- <span><b>{a.name}</b> {a.recent&&<em>Недавняя</em>}{!temp&&<small>{a.file}</small>}</span><span>{new Date(a.created).toLocaleString("ru")}<small>{Math.ceil(a.size/1024)} КБ</small></span></label>)}
+ <span><b>{a.name}</b> {a.recent&&<em>Недавняя</em>}<small style={{overflowWrap:"anywhere"}}>{a.file}</small></span><span>{new Date(a.created).toLocaleString("ru")}<small>{Math.ceil(a.size/1024)} КБ</small></span></label>)}
  {!items.length&&<p>{busy?"Чтение…":temp?"Старых временных файлов нет.":"Копий ClearShelf пока нет."}</p>}</article>
- <footer><div>{message||"Всего файлов: "+items.length}<small>{picked.length>400?"Выберите не более 400 файлов":"Выбрано: "+picked.length}</small></div>
+ <footer><div>{message||"Всего файлов: "+items.length}<small>{picked.length>400?"Выберите не более 400 файлов":"Выбрано: "+picked.length+" · "+volume(picked.reduce((n,f)=>n+f.size,0))}</small></div>
  {mode!=="preview"&&<button className="active" disabled={busy||!keys.length||keys.length>400} onClick={()=>recycle()}>{mode==="demo"?"Имитировать очистку":"В корзину"}</button>}</footer></>
 }
+type DiskReport={
+ drives:string[],state:string,root:string,system:string,path:string,parent?:string,scanned:number,
+ size:number,capacity:number,free:number,skipped:number,files:number,
+ old:{name:string,size:number,modified:string}[],folders:{path:string,size:number,files:number}[],largest:{name:string,size:number,modified:string}[]
+}
+function volume(n:number){
+ return n<1048576?Math.ceil(n/1024)+" КБ":bytes(n/1024)
+}
+function Disk({clean,demo}:{clean:()=>void,demo:boolean}){
+ const [old,showOld]=useState(false)
+ const [report,setReport]=useState<DiskReport>()
+ const [error,setError]=useState("")
+ const [filter,search]=useState("")
+ const sequence=useRef(0)
+ const timer=useRef<number>(0)
+ async function read(query=""){
+  clearTimeout(timer.current)
+  const id=++sequence.current
+  try{
+   const next:DiskReport=await request("disk?"+query)
+   if(id!==sequence.current)return
+   setError("");setReport(next)
+   if(next.state==="Сканирование")timer.current=window.setTimeout(()=>read("path="+encodeURIComponent(next.path)),1100)
+  }catch{if(id===sequence.current)setError("Ошибка чтения. Обновите список.")}
+ }
+ useEffect(()=>{read();return ()=>{sequence.current++;clearTimeout(timer.current)}},[])
+ function open(path:string){search("");read("path="+encodeURIComponent(path))}
+ if(error)return <button onClick={()=>read()}>{error}</button>
+ if(!report)return <p>Открываем диск…</p>
+ const d=report
+ const scanning=d.state==="Сканирование"
+ const matches=(name:string)=>name.toLowerCase().includes(filter.toLowerCase())
+ return <>
+ <div className="platforms">{d.drives.map(drive=><button key={drive} className={drive===d.root?"active":""} onClick={()=>{search("");read("drive="+encodeURIComponent(drive))}}>{drive}</button>)}
+ <button onClick={()=>read(scanning?"stop=1":"drive="+encodeURIComponent(d.root))}>{scanning?"Остановить":"Пересчитать"}</button>
+ {d.root===d.system&&<button className="active" onClick={clean}>Очистка профиля →</button>}</div>
+ <div className="diskStats"><b>Свободно {volume(d.free)} из {volume(d.capacity)}</b>
+ <progress max={d.capacity||1} value={d.capacity-d.free}/>
+ <small>{d.state} · {d.scanned.toLocaleString("ru")} файлов · пропущено {d.skipped}</small></div>
+ <nav><button className={!old?"on":""} onClick={()=>{search("");showOld(false)}}>Папки</button><button className={old?"on":""} onClick={()=>{search("");showOld(true)}}>Крупные и старые ({d.old.length})</button></nav>
+ {old?<article className="diskRows"><p>До 100 файлов от 500 МБ без изменений более 180 дней. Нажмите, чтобы показать файл в Проводнике.</p>
+ {d.old.map(f=><button disabled={demo} key={f.name} title={f.name} onClick={()=>request("reveal?file="+encodeURIComponent(f.name)).then(ok=>{if(!ok)setError("Файл перемещён. Пересчитайте диск.")}).catch(()=>setError("Проводник недоступен"))}><b>{f.name.split("\\").pop()}</b><progress max={d.old[0].size} value={f.size}/><span>{new Date(f.modified).toLocaleDateString("ru")}</span><strong>{volume(f.size)}</strong></button>)}</article>:<>
+ <section><button disabled={!d.parent} onClick={()=>open(d.parent!)}>↑</button><b className="path">{d.path}</b><input type="search" value={filter} placeholder="Поиск в папке" onChange={e=>search(e.target.value)}/></section>
+ <article className="diskRows">
+ {d.folders.filter(f=>matches(f.path.slice(d.path.length))).map(f=><button key={f.path} onClick={()=>open(f.path)}>
+ <b>▸ {f.path.split("\\").pop()}</b><progress max={d.size||1} value={f.size}/><span>{f.files.toLocaleString("ru")} файлов</span><strong>{volume(f.size)}</strong></button>)}
+ {d.largest.length>0&&<h3>Крупнейшие файлы в этой папке</h3>}
+ {d.largest.filter(f=>matches(f.name)).map(f=><div key={f.name}><b>{f.name}</b><progress max={d.size||1} value={f.size}/><span>{new Date(f.modified).toLocaleDateString("ru")}</span><strong>{volume(f.size)}</strong></div>)}
+ </article><footer>Размер файлов · {volume(d.size)} · {d.files.toLocaleString("ru")} файлов</footer></>}</>
+}
+
 function App(){
  const [offline,setOffline]=useState(token?"":"Откройте ClearShelf через Browser.exe.")
  useEffect(()=>{const stop=()=>setOffline(lost);window.addEventListener("disconnected",stop);return ()=>window.removeEventListener("disconnected",stop)},[])
@@ -280,19 +336,19 @@ function App(){
  return <div className={prefs.compact?"shell compact":"shell"}>
  <aside><strong><i><Glyph n={7}/></i>ClearShelf</strong>
  <h4>Библиотека</h4>
- {[0,1,2,3,4,6].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===5?9:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]).length}</>}</b></button></div>)}
+ {[0,1,2,3,4,6,7].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===5?9:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.12 · BCU</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.13 · BCU</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" из "+count.found:"проверено "+count.visited+" · найдено "+count.found}</div>:
  active?<div className="scan" role="status"><progress/> Ожидание · {active}</div>:null}
  {error&&<p role="alert">{error}</p>}
- {page===3&&<div className="platforms">{["Записи реестра","Временные файлы"].map((n,i)=><button key={n} disabled={busy} className={!smart&&temp===!!i?"active":""} onClick={()=>{select([]);setSmart(false);setRecommended(false);setTemp(!!i)}}>{n}</button>)}<button className={smart?"active":""} disabled={busy} onClick={()=>setSmart(true)}>Умная очистка</button></div>}
+ {page===3&&<div className="platforms">{["Записи реестра","Файлы и кэш"].map((n,i)=><button key={n} disabled={busy} className={!smart&&temp===!!i?"active":""} onClick={()=>{select([]);setSmart(false);setRecommended(false);setTemp(!!i)}}>{n}</button>)}<button className={smart?"active":""} disabled={busy} onClick={()=>setSmart(true)}>Умная очистка</button></div>}
  {page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
- {page===3&&smart?<article className="preferences">
+ {page===7?<Disk demo={mode==="demo"} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<article className="preferences">
  <h2>{recError?"Рекомендации недоступны":rec?rec.files?"Можно освободить "+bytes(rec.bytes/1024):"Временных файлов для очистки нет":"Проверяем временные файлы…"}</h2>
- <p>Проверено временное хранилище профиля. Рекомендовано файлов · {rec?.files??"—"}</p>
+ <p>Временные файлы и кэш DirectX. Рекомендовано файлов · {rec?.files??"—"}</p>
  <button disabled={!rec?.files} onClick={()=>{setRecommended(true);setTemp(true);setSmart(false)}}>Просмотреть рекомендации</button>
  <h2>Устаревшие записи Windows</h2><p>Доступно для проверки · {rows.filter(a=>a.group==="leftovers"&&a.clean).length}</p>
  <button onClick={()=>{setSmart(false);setTemp(false);filter(1)}}>Проверить записи</button>

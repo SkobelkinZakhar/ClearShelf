@@ -13,6 +13,7 @@ sealed class Host : Form
     readonly IComputer computer;
     readonly bool manage;
     readonly BackupList backups,temporary;
+    readonly DiskScan disk;
     readonly Journal journal;
     Preferences prefs;
     readonly SemaphoreSlim gate = new(1);
@@ -30,12 +31,13 @@ sealed class Host : Form
     {
         if(smoke && pc is not Demo) throw new InvalidOperationException();
         computer = pc;
+        disk=new DiskScan(pc is Demo);
         backups=new BackupList(pc is Demo);
         temporary=new BackupList(pc is Demo,true);
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.12";
+        Text = "ClearShelf 0.13";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -52,12 +54,13 @@ sealed class Host : Form
                 BeginInvoke(new Action(()=>{Controls.Remove(view);view.Dispose();Browser(false);}));
             }
         };
-        FormClosed += (_,_)=>server.Lifetime.StopApplication();
+        FormClosed += (_,_)=>{disk.Stop();server.Lifetime.StopApplication();};
         Shown += async (_,_)=>{
             try
             {
                 await server.StartAsync();
                 origin = server.Urls.Single();
+                disk.Start(disk.SystemDrive);
                 if (browser) { Browser(); return; }
                 var view = new WebView2 {Dock=DockStyle.Fill,CreationProperties=new CoreWebView2CreationProperties {
                     UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf","View") }};
@@ -74,6 +77,12 @@ sealed class Host : Form
                     {
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length")!="5") continue;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
+                        await Task.Delay(350);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.diskRows button').length===3")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[1].click()");
+                        await Task.Delay(250);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.diskRows button').length===2")!="true")break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[5].click()");
                         await Task.Delay(350);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.backup').length===2")!="true")break;
@@ -138,7 +147,7 @@ sealed class Host : Form
                             using var shot=File.Create(Path.Combine(AppContext.BaseDirectory,"preview.png"));
                             await view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,shot);
                         }
-                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[7].click()");
                         await Task.Delay(180);
                         await view.ExecuteScriptAsync("document.querySelectorAll('.themes button')[2].click()");
                         await Task.Delay(300);
@@ -169,7 +178,7 @@ sealed class Host : Form
                                     await view.ExecuteScriptAsync("document.querySelector('.history button').click()");
                                     await Task.Delay(250);
                                     if(await view.ExecuteScriptAsync("document.querySelector('nav .on').textContent==='Недавние' && document.querySelector('article').scrollTop>0")!="true")break;
-                                    await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
+                                    await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[7].click()");
                                     await Task.Delay(200);
                                     if(await view.ExecuteScriptAsync("document.querySelector('#confirmation').checked")!="false")break;
                                     await view.ExecuteScriptAsync("document.querySelector('#confirmation').click()");
@@ -277,6 +286,16 @@ sealed class Host : Form
         }
         if (r.Method!="POST" || r.Headers.Origin!=origin || r.Headers.Authorization!="Bearer "+token)
         {res.StatusCode=403;return;}
+        if(path=="/reveal"){
+            await res.WriteAsJsonAsync(disk.Reveal(r.Query["file"].ToString()));
+            return;
+        }
+        if(path=="/disk"){
+            if(r.Query["stop"]=="1")disk.Stop();
+            if(r.Query.ContainsKey("drive"))disk.Start(r.Query["drive"].ToString());
+            await res.WriteAsJsonAsync(disk.Report(r.Query["path"].ToString()));
+            return;
+        }
         if(path=="/progress")
         {
             await res.WriteAsJsonAsync(new {visited,found,stage,checkedFiles});
@@ -335,7 +354,7 @@ sealed class Host : Form
             bool temp=path is "/temporary" or "/trash";
             var files=temp?temporary:backups;
             if(path=="/recommendations"){
-                var candidates=temporary.Read().OrderByDescending(f=>f.Size).Take(400).ToArray();
+                var candidates=temporary.Read().Where(f=>f.Suggested).OrderByDescending(f=>f.Size).Take(400).ToArray();
                 await res.WriteAsJsonAsync(new{files=candidates.Length,bytes=candidates.Sum(f=>f.Size)});
             }
             else if(path=="/history")await res.WriteAsJsonAsync(journal.Read());
