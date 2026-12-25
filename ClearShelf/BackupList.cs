@@ -17,10 +17,10 @@ sealed class BackupList(bool demo,bool temp=false)
         var dir=new DirectoryInfo(Root);
         List<CopyInfo> result=[];
         if(!dir.Exists||dir.Attributes.HasFlag(FileAttributes.ReparsePoint)||dir.Parent!.Attributes.HasFlag(FileAttributes.ReparsePoint))return result;
-        foreach(var f in dir.EnumerateFiles(temp?"*.tmp":"*.reg"))
+        foreach(var f in dir.EnumerateFiles(temp?"*":"*.reg",new EnumerationOptions{IgnoreInaccessible=true}))
         try{
             if(temp){
-                if(!f.Extension.Equals(".tmp",StringComparison.OrdinalIgnoreCase) ||
+                if(!new[]{".tmp",".log",".dmp"}.Contains(f.Extension,StringComparer.OrdinalIgnoreCase) ||
                    (f.Attributes & (FileAttributes.ReparsePoint|FileAttributes.System|FileAttributes.Hidden|FileAttributes.ReadOnly))!=0 ||
                    f.LastWriteTimeUtc>DateTime.UtcNow.AddDays(-7)||f.CreationTimeUtc>DateTime.UtcNow.AddDays(-7))continue;
                 using var probe=f.Open(FileMode.Open,FileAccess.Read,FileShare.None);

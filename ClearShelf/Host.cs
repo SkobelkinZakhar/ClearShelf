@@ -35,7 +35,7 @@ sealed class Host : Form
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.11";
+        Text = "ClearShelf 0.12";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -222,6 +222,10 @@ sealed class Host : Form
             if(!(await client.PostAsync(origin+"/run?reviewed=1&key="+key,null)).IsSuccessStatusCode || demo.Calls!=1) return 36;
             if(!(await (await client.PostAsync(origin+"/history",null)).Content.ReadAsStringAsync()).Contains("Aurora Studio"))return 81;
             if(!(await (await client.PostAsync(origin+"/temporary",null)).Content.ReadAsStringAsync()).Contains("example.tmp"))return 82;
+            var recommendations=await client.PostAsync(origin+"/recommendations",null);
+            using var recommendationData=System.Text.Json.JsonDocument.Parse(await recommendations.Content.ReadAsStringAsync());
+            if(recommendationData.RootElement.GetProperty("files").GetInt32()!=1 ||
+                recommendationData.RootElement.GetProperty("bytes").GetInt64()!=102400)return 91;
             var again=await client.PostAsync(origin+"/list",null);
             if(!(await again.Content.ReadAsStringAsync()).Contains("leftovers"))return 38;
             return 0;
@@ -330,7 +334,11 @@ sealed class Host : Form
         {
             bool temp=path is "/temporary" or "/trash";
             var files=temp?temporary:backups;
-            if(path=="/history")await res.WriteAsJsonAsync(journal.Read());
+            if(path=="/recommendations"){
+                var candidates=temporary.Read().OrderByDescending(f=>f.Size).Take(400).ToArray();
+                await res.WriteAsJsonAsync(new{files=candidates.Length,bytes=candidates.Sum(f=>f.Size)});
+            }
+            else if(path=="/history")await res.WriteAsJsonAsync(journal.Read());
             else if(path is "/backups" or "/temporary")
             {
                 await res.WriteAsJsonAsync(files.Read());
@@ -392,7 +400,7 @@ sealed class Host : Form
             else if(path=="/details" && inventory.TryGetValue(r.Query["key"].ToString(),out var entry))
             {
                 var folders=entry.Remnants(computer.Exists);
-                await res.WriteAsJsonAsync(new {entry.Folder,file=entry.Plan(true,true)?.FileName,folders,registry=entry.Id,backup=Cleanup.Backups});
+                await res.WriteAsJsonAsync(new {entry.Folder,file=entry.Plan(true,true)?.FileName,folders,diagnostic=Diagnostics.Describe(entry,computer),registry=entry.Id,backup=Cleanup.Backups});
             }
             else if(path=="/settings" && computer is WindowsComputer && inventory.TryGetValue(r.Query["key"].ToString(),out var targetApp))
             {

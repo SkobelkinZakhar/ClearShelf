@@ -35,10 +35,10 @@ const paths=[
 function Glyph({n}:{n:number}){return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[n]}/></svg>}
 const bytes=(kb:number)=>kb? (kb>=1048576?(kb/1048576).toLocaleString("ru",{maximumFractionDigits:1})+" ГБ":Math.ceil(kb/1024)+" МБ"):"—"
 const total=(list:Row[])=>bytes(list.reduce((v,r)=>v+r.kb,0))
-type Info={backup:string,folder:string,file?:string,folders:string[],registry:string}
+type Info={diagnostic?:string,backup:string,folder:string,file?:string,folders:string[],registry:string}
 const defaults={theme:"system",confirm:true,compact:false,measure:true,icons:true,approximate:true}
 type Backup={key:string,name:string,file:string,size:number,created:string,recent:boolean}
-function Backups({mode,temp=false}:{temp?:boolean,mode:Data["mode"]}){
+function Backups({mode,temp=false,recommend=false}:{temp?:boolean,recommend?:boolean,mode:Data["mode"]}){
  const [items,set]=useState<Backup[]>([])
  const [keys,choose]=useState<string[]>([])
  const [message,tell]=useState("")
@@ -48,7 +48,7 @@ function Backups({mode,temp=false}:{temp?:boolean,mode:Data["mode"]}){
  const picked=items.filter(a=>keys.includes(a.key))
  async function refresh(){
   lock(true)
-  try{set(await request(temp?"temporary":"backups"));choose([])}catch{tell("Не удалось получить список. Попробуйте обновить список.")}
+  try{const next:Backup[]=await request(temp?"temporary":"backups");set(next);choose(recommend&&mode!=="preview"?next.sort((a,b)=>b.size-a.size).slice(0,400).map(a=>a.key):[])}catch{tell("Не удалось получить список. Попробуйте обновить список.")}
   finally{lock(false)}
  }
  useEffect(()=>{refresh()},[])
@@ -67,7 +67,7 @@ function Backups({mode,temp=false}:{temp?:boolean,mode:Data["mode"]}){
  <h2 id="copies-title">{all?"Выбрать все резервные копии?":"Имитировать очистку?"}</h2>
  {all?<><p>Будут отмечены все копии ({items.length}), включая созданные за последние 7 дней ({items.filter(a=>a.recent).length}).</p><div className="explain"><b>Недавно удаляли программы?</b><p>Сначала проверьте, что всё работает. Копии могут понадобиться для восстановления записей реестра.</p></div><p>Выбор сам по себе ничего не удаляет.</p></>:<p>Выбрано файлов в демо · {keys.length}</p>}
  <div className="controls"><button autoFocus onClick={()=>prompt.current?.close()}>Отмена</button><button className="active" onClick={()=>{prompt.current?.close();if(all)choose(items.map(a=>a.key));else recycle(true)}}>{all?"Выбрать все":"Имитировать"}</button></div></div></dialog>
- {temp?<p className="caution">Только свободные файлы .tmp старше семи дней в папке Temp вашего профиля. Проверьте выбор перед очисткой.</p>:<p className="caution"><b>Если недавно удаляли программы, сначала проверьте, что всё работает.</b><br/>Копии восстанавливают только записи реестра. Недавние копии помечены и не входят в автовыбор.</p>}
+ {temp?<p className="caution">Свободные файлы .tmp, логи и дампы старше семи дней в папке Temp вашего профиля. Проверьте выбор перед очисткой.</p>:<p className="caution"><b>Если недавно удаляли программы, сначала проверьте, что всё работает.</b><br/>Копии восстанавливают только записи реестра. Недавние копии помечены и не входят в автовыбор.</p>}
  <section>{!temp&&mode!=="preview"&&<button disabled={busy} onClick={()=>choose(items.filter(a=>!a.recent).slice(0,400).map(a=>a.key))}>Выбрать старше 7 дней</button>}
  {!temp&&mode!=="preview"&&<button disabled={busy||!items.length||items.length>400} onClick={()=>{setAll(true);prompt.current?.showModal()}}>Выбрать все</button>}
  <button disabled={busy} onClick={()=>choose([])}>Снять отметки</button><button disabled={busy} onClick={refresh}>Обновить</button></section>
@@ -181,6 +181,8 @@ function App(){
   function key(e:KeyboardEvent){if(e.key==="Escape")close()}
   window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)
  },[])
+ const [smart,setSmart]=useState(false),[rec,setRec]=useState<{files:number,bytes:number}|null>(null),[recError,setRecError]=useState(false),[recommended,setRecommended]=useState(false)
+ useEffect(()=>{if(page!==3||!smart)return;let live=true;setRec(null);setRecError(false);request("recommendations").then(v=>{if(live)setRec(v)}).catch(()=>{if(live)setRecError(true)});return ()=>{live=false}},[page,smart])
  const [temp,setTemp]=useState(false),[category,setCategory]=useState("Все")
  const [archive,setArchive]=useState(false),[past,setPast]=useState<string[]>([])
  useEffect(()=>{
@@ -280,15 +282,21 @@ function App(){
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===5?9:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.11 · BCU</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.12 · BCU</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" из "+count.found:"проверено "+count.visited+" · найдено "+count.found}</div>:
  active?<div className="scan" role="status"><progress/> Ожидание · {active}</div>:null}
  {error&&<p role="alert">{error}</p>}
- {page===3&&<div className="platforms">{["Записи реестра","Временные файлы"].map((n,i)=><button key={n} disabled={busy} className={temp===!!i?"active":""} onClick={()=>{select([]);setTemp(!!i)}}>{n}</button>)}</div>}
+ {page===3&&<div className="platforms">{["Записи реестра","Временные файлы"].map((n,i)=><button key={n} disabled={busy} className={!smart&&temp===!!i?"active":""} onClick={()=>{select([]);setSmart(false);setRecommended(false);setTemp(!!i)}}>{n}</button>)}<button className={smart?"active":""} disabled={busy} onClick={()=>setSmart(true)}>Умная очистка</button></div>}
  {page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
- {page===3&&temp?<Backups key="tmp" temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
+ {page===3&&smart?<article className="preferences">
+ <h2>{recError?"Рекомендации недоступны":rec?rec.files?"Можно освободить "+bytes(rec.bytes/1024):"Временных файлов для очистки нет":"Проверяем временные файлы…"}</h2>
+ <p>Проверено временное хранилище профиля. Рекомендовано файлов · {rec?.files??"—"}</p>
+ <button disabled={!rec?.files} onClick={()=>{setRecommended(true);setTemp(true);setSmart(false)}}>Просмотреть рекомендации</button>
+ <h2>Устаревшие записи Windows</h2><p>Доступно для проверки · {rows.filter(a=>a.group==="leftovers"&&a.clean).length}</p>
+ <button onClick={()=>{setSmart(false);setTemp(false);filter(1)}}>Проверить записи</button>
+ </article>:page===3&&temp?<Backups key="tmp" temp recommend={recommended} mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
  <h2>Оформление</h2>
  <div className="themes">{["system","light","dark"].map((theme,i)=><button key={theme} disabled={saving} aria-pressed={prefs.theme===theme} onClick={()=>save({...prefs,theme})}><span className={"swatch "+theme}/>{["По системе","Светлая","Тёмная"][i]}{prefs.theme===theme?" ✓":""}</button>)}</div>
  <label><input id="compact" type="checkbox" disabled={saving} checked={prefs.compact} onChange={e=>save({...prefs,compact:e.target.checked})}/>Компактные строки списка</label>
@@ -329,6 +337,7 @@ function App(){
  {(review||detail)&&<dialog ref={dialog} className="shade" onCancel={close} aria-label="ClearShelf"><div role="dialog" aria-modal="true"><h2>{detail? <>{icon(detail)}{detail.name}</>:cleanup?"Очистить выбранные записи?":chosen.length===1?"Удалить программу?":"Удалить программы ("+chosen.length+")?"}</h2>
  {detail?<><p>{detail.publisher} · {detail.version} · {detail.scope}</p>
  <div className="explain"><b>{detail.route}</b><p>{detail.explanation||detail.issue||"Команда найдена. Подлинность файла не проверялась."}</p>{detail.explanation&&detail.issue}</div>
+ {info?.diagnostic&&!detail.available&&<p>{info.diagnostic}</p>}
  {info?<dl>{[["Размер",(()=>{const row=rows.find(a=>a.key===detail.key);return row?.kb&&!cleanup?bytes(row.kb)+(row.measured?" · по файлам":" · оценка Windows"):""})()],["Резервные копии",detail.clean&&mode!=="demo"?info.backup:""],["Папка установки",info.folder],["Файл удаления",info.file],["Запись",info.registry],["Найденные папки",info.folders.join("\n")||"Нет совпадений"]].map(([n,v])=>v?<div key={n}><dt>{n}</dt><dd>{v}</dd></div>:null)}</dl>:<p>{notice||"Проверка папок…"}</p>}
   {detail.group==="leftovers"&&<p>{detail.clean?"Можно убрать запись из списка Windows. Файлы останутся на месте.":"Только просмотр. Для этой записи нельзя подтвердить безопасную очистку."}</p>}
  {!detail.available&&page<2&&mode!=="demo"&&<><button disabled={notice==="Поиск…"} onClick={()=>{note("Поиск…");request("settings?key="+detail.key).then(note).catch(e=>note(String(e)))}}>Найти в Windows ↗</button><small role="status">{notice}</small></>}</>:<>
