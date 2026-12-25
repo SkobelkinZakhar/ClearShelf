@@ -1,4 +1,5 @@
 /*
+    Modified by ClearShelf: expose single-key parsing for the shared Windows inventory.
     Copyright (c) 2017 Marcin Szeniak (https://github.com/Klocman/)
     Apache License Version 2.0
 */
@@ -338,7 +339,7 @@ namespace UninstallTools.Factory
         /// </summary>
         /// <param name="uninstallerKey">Registry key which contains the uninstaller information.</param>
         /// <param name="is64Bit">Is the registry key pointing to a 64 bit subkey?</param>
-        private ApplicationUninstallerEntry TryCreateFromRegistry(RegistryKey uninstallerKey, bool is64Bit)
+        public ApplicationUninstallerEntry TryCreateFromRegistry(RegistryKey uninstallerKey, bool is64Bit)
         {
             if (uninstallerKey == null)
                 throw new ArgumentNullException(nameof(uninstallerKey));

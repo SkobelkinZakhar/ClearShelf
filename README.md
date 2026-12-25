@@ -1,3 +1,13 @@
+# ClearShelf
+
+Бесплатный деинсталлятор для Windows с локальным интерфейсом для рабочего стола и браузера. Проект основан на Bulk Crap Uninstaller. Исходная история и лицензии сохранены.
+
+[Запуск, сборка и ограничения](ClearShelf/README.md) · [Исходники ClearShelf](ClearShelf/) · [Тестовые приложения](sample-apps/) · [Лицензия BCU](Licence.txt)
+
+Для демонстрации запустите `ClearShelf.exe --demo`. В этом режиме действия выполняются на макетах.
+
+## Исходная документация Bulk Crap Uninstaller
+
 [![Donate](https://img.shields.io/badge/donate-paypal-brightgreen.svg)](http://klocmansoftware.weebly.com/donate.html)
 [![GitHub release](https://img.shields.io/github/release/klocman/Bulk-Crap-Uninstaller.svg)](https://github.com/Klocman/Bulk-Crap-Uninstaller/releases)
 [![license](https://img.shields.io/github/license/klocman/Bulk-Crap-Uninstaller.svg)](https://github.com/Klocman/Bulk-Crap-Uninstaller/blob/master/Licence.txt)

@@ -1,0 +1,454 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Web.WebView2.WinForms;
+using System.Diagnostics;
+using System.Net;
+using System.Security.Cryptography;
+
+sealed class Host : Form
+{
+    readonly WebApplication server;
+    readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    readonly IComputer computer;
+    readonly bool manage;
+    readonly BackupList backups,temporary;
+    readonly Journal journal;
+    Preferences prefs;
+    readonly SemaphoreSlim gate = new(1);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string,Package> inventory = new();
+    readonly Dictionary<string,Package> removed = new();
+    readonly SemaphoreSlim iconSlots=new(3);
+    readonly SemaphoreSlim sizeSlots=new(2);
+    volatile int visited,found,checkedFiles;
+    volatile string stage="Чтение реестра";
+    string origin = "";
+    string Link => origin + "/#" + token;
+    volatile bool running;
+
+    public Host(IComputer pc, bool allow, bool browser, bool smoke=false)
+    {
+        if(smoke && pc is not Demo) throw new InvalidOperationException();
+        computer = pc;
+        backups=new BackupList(pc is Demo);
+        temporary=new BackupList(pc is Demo,true);
+        journal=new Journal(pc is Demo);
+        prefs=pc is Demo ? new() : Preferences.Load();
+        manage = allow;
+        Text = "ClearShelf 0.11";
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new(1170,735);
+        MinimumSize = new(740,520);
+        if(smoke){Opacity=0; ShowInTaskbar=false;}
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath=AppContext.BaseDirectory });
+        builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Loopback,0));
+        server=builder.Build();
+        server.Run(Respond);
+        FormClosing += (_,e)=>{
+            if(running){e.Cancel=true;return;}
+            if(browserOpened && e.CloseReason==CloseReason.UserClosing && Controls.OfType<WebView2>().FirstOrDefault() is {} view){
+                e.Cancel=true;
+                browserOpened=false;
+                BeginInvoke(new Action(()=>{Controls.Remove(view);view.Dispose();Browser(false);}));
+            }
+        };
+        FormClosed += (_,_)=>server.Lifetime.StopApplication();
+        Shown += async (_,_)=>{
+            try
+            {
+                await server.StartAsync();
+                origin = server.Urls.Single();
+                if (browser) { Browser(); return; }
+                var view = new WebView2 {Dock=DockStyle.Fill,CreationProperties=new CoreWebView2CreationProperties {
+                    UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf","View") }};
+                Controls.Add(view);
+                try { await view.EnsureCoreWebView2Async(); }
+                catch { if(smoke){Environment.ExitCode=44;Close();return;} Controls.Remove(view); view.Dispose(); Browser(); return; }
+                view.CoreWebView2.NavigationStarting += (_,e)=>e.Cancel=!e.Uri.StartsWith(origin+"/",StringComparison.Ordinal);
+                view.CoreWebView2.NewWindowRequested += (_,e)=>e.Handled=true;
+                view.Source = new Uri(Link);
+                if(smoke)
+                {
+                    Environment.ExitCode=41;
+                    for(int i=0;i<60;i++)
+                    {
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length")!="5") continue;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[5].click()");
+                        await Task.Delay(350);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.backup').length===2")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('section button').click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.backup input:checked').length===1")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('section button')[1].click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('dialog[open] .controls .active')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('dialog[open] .controls .active').click()");
+                        await Task.Delay(120);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.backup input:checked').length===2")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[1].click()");
+                        await Task.Delay(200);
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[1].click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Solar Drift')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('aside button').click()");
+                        await Task.Delay(150);
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.head button')[2].click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelector('.name').textContent.includes('Aurora')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.head button')[2].click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelector('.name').textContent.includes('Paperplane')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('nav button')[2].click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('input[type=range]') && document.querySelectorAll('.name').length===2")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('input[type=range]').value='0';document.querySelector('.range button').click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length===4")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[2].click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Quartz') && !document.querySelector('.remove')")!="true") break;
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[3].click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Orbit') && !document.querySelector('.remove')")!="true") break;
+                        await view.ExecuteScriptAsync("document.querySelector('section button').click()");
+                        await Task.Delay(150);
+                        if(await view.ExecuteScriptAsync("document.querySelector('footer button').innerText.includes('(1)')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.more').click()");
+                        await Task.Delay(200);
+                        if(await view.ExecuteScriptAsync("document.querySelector('dl')?.textContent.includes('unins000.exe')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.controls button').click()");
+                        await Task.Delay(150);
+                        if(Environment.GetEnvironmentVariable("CS_SCREENSHOT")=="1"){
+                            using var shot=File.Create(Path.Combine(AppContext.BaseDirectory,"cleanup.png"));
+                            await view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        }
+                        await view.ExecuteScriptAsync("document.querySelector('footer button').click()");
+                        await Task.Delay(150);
+                        await view.ExecuteScriptAsync("document.querySelector('[role=dialog] button.active').click()");
+                        await Task.Delay(400);
+                        if(await view.ExecuteScriptAsync("document.querySelector('pre')?.textContent.includes('Имитация очистки')")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.history button').click()");
+                        await Task.Delay(180);
+                        if(await view.ExecuteScriptAsync("document.querySelector('h1').textContent==='Очистка'")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('aside button').click()");
+                        await Task.Delay(200);
+                        if(Environment.GetEnvironmentVariable("CS_SCREENSHOT")=="1"){
+                            await Task.Delay(350);
+                            using var shot=File.Create(Path.Combine(AppContext.BaseDirectory,"preview.png"));
+                            await view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        }
+                        await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
+                        await Task.Delay(180);
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.themes button')[2].click()");
+                        await Task.Delay(300);
+                        if(await view.ExecuteScriptAsync("document.documentElement.dataset.theme==='dark'")!="true")break;
+                        if(Environment.GetEnvironmentVariable("CS_SCREENSHOT")=="1"){
+                            using var shot=File.Create(Path.Combine(AppContext.BaseDirectory,"settings.png"));
+                            await view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        }
+                        await view.ExecuteScriptAsync("document.querySelector('aside button').click()");
+                        await Task.Delay(200);
+                        await view.ExecuteScriptAsync("document.querySelectorAll('nav button')[1].click()");
+                        await Task.Delay(200);
+                        await view.ExecuteScriptAsync("document.querySelector('main').style.height='440px'; document.querySelector('article').scrollTop=94; document.querySelector('input[type=checkbox]').click()");
+                        await Task.Delay(200);
+                        if(await view.ExecuteScriptAsync("document.querySelector('footer button').innerText.includes('(1)')")=="true")
+                        {
+                            await view.ExecuteScriptAsync("document.querySelector('footer button').click()");
+                            await Task.Delay(250);
+                            if(await view.ExecuteScriptAsync("document.querySelectorAll('.name img').length===4 && !!document.querySelector('[role=dialog] button.active')")!="true") break;
+                            await view.ExecuteScriptAsync("document.querySelector('#skip').click()");
+                            await Task.Delay(180);
+                            await view.ExecuteScriptAsync("document.querySelector('[role=dialog] button.active').click()");
+                            for(int j=0;j<20;j++)
+                            {
+                                await Task.Delay(100);
+                                if(await view.ExecuteScriptAsync("document.querySelector('pre')?.textContent.includes('Aurora Studio')")=="true")
+                                {
+                                    await view.ExecuteScriptAsync("document.querySelector('.history button').click()");
+                                    await Task.Delay(250);
+                                    if(await view.ExecuteScriptAsync("document.querySelector('nav .on').textContent==='Недавние' && document.querySelector('article').scrollTop>0")!="true")break;
+                                    await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
+                                    await Task.Delay(200);
+                                    if(await view.ExecuteScriptAsync("document.querySelector('#confirmation').checked")!="false")break;
+                                    await view.ExecuteScriptAsync("document.querySelector('#confirmation').click()");
+                                    await Task.Delay(200);
+                                    if(await view.ExecuteScriptAsync("document.querySelector('#confirmation').checked && document.querySelectorAll('.previewTable .row').length===4")=="true"){
+                                        await view.ExecuteScriptAsync("window.fetch=()=>Promise.reject(new TypeError('test'));window.dispatchEvent(new Event('focus'))");
+                                        await Task.Delay(180);
+                                        if(await view.ExecuteScriptAsync("!!document.querySelector('.offline')")=="true"){
+                                            browserOpened=true;
+                                            Close();
+                                            await Task.Delay(300);
+                                            using var probe=new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler{UseProxy=false});
+                                            if(!IsDisposed && !Controls.OfType<WebView2>().Any() && (await probe.GetStringAsync(origin+"/")).Contains("ClearShelf")) Environment.ExitCode=0;
+                                        }
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                        break;
+                    }
+                    Close();
+                }
+            }
+            catch(Exception e){ if(smoke){Environment.ExitCode=45;Close();return;} MessageBox.Show(e.Message,"ClearShelf"); Close(); }
+        };
+    }
+
+    internal async Task<int> TestAsync()
+    {
+        if (computer is not Demo demo) return 31;
+        await server.StartAsync();
+        try
+        {
+            origin = server.Urls.Single();
+            using var client = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseProxy=false });
+            foreach(var path in new[]{"/","/app.js","/style.css"})
+                if((await client.GetStringAsync(origin+path)).Length<100) return 32;
+            if((await client.PostAsync(origin+"/list",null)).StatusCode!=HttpStatusCode.Forbidden) return 33;
+            client.DefaultRequestHeaders.Add("Origin",origin);
+            if((await client.PostAsync(origin+"/list",null)).StatusCode!=HttpStatusCode.Forbidden) return 34;
+            client.DefaultRequestHeaders.Add("Authorization","Bearer "+token);
+            var response=await client.PostAsync(origin+"/list",null);
+            string body=await response.Content.ReadAsStringAsync();
+            if(!body.Contains("Aurora Studio") || body.Contains("unins000")) return 35;
+            var key=inventory.First(x=>x.Value.Name=="Aurora Studio").Key;
+            var icons=await client.PostAsync(origin+"/icons?keys="+key,null);
+            if(!(await icons.Content.ReadAsStringAsync()).Contains("data:image/png"))return 37;
+            if((await client.PostAsync(origin+"/run?key="+key,null)).StatusCode!=HttpStatusCode.PreconditionFailed || demo.Calls!=0)return 39;
+            if(!(await client.PostAsync(origin+"/run?reviewed=1&key="+key,null)).IsSuccessStatusCode || demo.Calls!=1) return 36;
+            if(!(await (await client.PostAsync(origin+"/history",null)).Content.ReadAsStringAsync()).Contains("Aurora Studio"))return 81;
+            if(!(await (await client.PostAsync(origin+"/temporary",null)).Content.ReadAsStringAsync()).Contains("example.tmp"))return 82;
+            var again=await client.PostAsync(origin+"/list",null);
+            if(!(await again.Content.ReadAsStringAsync()).Contains("leftovers"))return 38;
+            return 0;
+        }
+        finally {await server.StopAsync();}
+    }
+
+    void Open(){
+        try{Process.Start(new ProcessStartInfo(Link){UseShellExecute=true});}
+        catch(System.ComponentModel.Win32Exception){ MessageBox.Show(this,"Браузер не открылся. Проверьте браузер по умолчанию или скопируйте ссылку в окне ClearShelf."); }
+    }
+    volatile bool browserLoaded;
+    bool browserOpened;
+    async void Browser(bool launch=true)
+    {
+        ClientSize=new(745,260);
+        MinimumSize=new(500,250);
+        var b=new Button{Text="Открыть в браузере",Dock=DockStyle.Bottom,Height=55};
+        b.Click+=(_,_)=>Open();
+        Controls.Add(new Label{Text="ClearShelf работает локально. Закройте это окно для отключения.",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter});
+        var copy=new Button{Text="Скопировать личную ссылку · не передавайте её другим",Dock=DockStyle.Bottom,Height=44};
+        copy.Click+=(_,_)=>{try{Clipboard.SetText(Link);}catch(System.Runtime.InteropServices.ExternalException){copy.Text="Буфер занят · повторить";}};
+        Controls.Add(copy);
+        Controls.Add(b);
+        if(launch)Open();
+        if(computer is Demo && Environment.GetEnvironmentVariable("CS_BROWSER_TEST")=="1"){
+            for(int i=0;i<150&&!browserLoaded;i++)await Task.Delay(100);
+            Environment.ExitCode=browserLoaded?0:49;
+            if(!IsDisposed)Close();
+        }
+    }
+
+    async Task Respond(HttpContext c)
+    {
+        var r=c.Request;
+        var res=c.Response;
+        res.Headers.CacheControl="no-store";
+        res.Headers["Content-Security-Policy"]="default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+        res.Headers["Referrer-Policy"]="no-referrer";
+        if ("http://"+r.Host.Value!=origin) {res.StatusCode=403;return;}
+        string path=r.Path.Value??"";
+        if(r.Method=="GET" && path=="/favicon.ico"){res.StatusCode=204;return;}
+        if (r.Method=="GET" && path is "/" or "/app.js" or "/style.css")
+        {
+            res.ContentType=path switch { "/" => "text/html; charset=utf-8", "/app.js"=>"text/javascript", _=>"text/css" };
+            using var stream=typeof(Host).Assembly.GetManifestResourceStream("ClearShelf.public."+(path=="/"?"index.html":path[1..]))!;
+            await stream.CopyToAsync(res.Body);
+            return;
+        }
+        if (r.Method!="POST" || r.Headers.Origin!=origin || r.Headers.Authorization!="Bearer "+token)
+        {res.StatusCode=403;return;}
+        if(path=="/progress")
+        {
+            await res.WriteAsJsonAsync(new {visited,found,stage,checkedFiles});
+            return;
+        }
+        if(path=="/measure" && inventory.TryGetValue(r.Query["key"].ToString(),out var target))
+        {
+            await sizeSlots.WaitAsync(c.RequestAborted);
+            try
+            {
+                long? bytes=null;
+                if(target.SystemReason()=="" && Measure.SafeFolder(target.Folder))
+                    bytes=computer is Demo? (target.KB+1024)*1024:Measure.Folder(target.Folder,c.RequestAborted);
+                await res.WriteAsJsonAsync(new {bytes});
+            }
+            finally{sizeSlots.Release();}
+            return;
+        }
+        if(path=="/icons")
+        {
+            var result=new Dictionary<string,string?>();
+            await iconSlots.WaitAsync(c.RequestAborted);
+            try
+            {
+                foreach(var id in r.Query["keys"].ToString().Split(',').Take(12))
+                {
+                    if(c.RequestAborted.IsCancellationRequested) return;
+                    if(inventory.TryGetValue(id,out var app)) result[id]=Artwork.Load(app,computer is Demo);
+                }
+            }
+            finally {iconSlots.Release();}
+            await res.WriteAsJsonAsync(result);
+            if(result.Count>0)browserLoaded=true;
+            return;
+        }
+            if(path=="/prefs")
+            {
+                if(r.Query.ContainsKey("theme"))
+                {
+                    var next=new Preferences(r.Query["theme"].ToString(),r.Query["confirm"]!="false",r.Query["compact"]=="true",r.Query["measure"]!="false",r.Query["icons"]!="false",r.Query["approximate"]!="false");
+                    if(!next.Valid){res.StatusCode=400;return;}
+                    if(computer is not Demo)
+                    {
+                        try {next.Save();}
+                        catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+                        {res.StatusCode=500;return;}
+                    }
+                    prefs=next;
+                }
+                else if(computer is not Demo)prefs=Preferences.Load();
+                await res.WriteAsJsonAsync(prefs);return;
+            }
+        if (!await gate.WaitAsync(0)) {res.StatusCode=409;return;}
+        try
+        {
+            bool temp=path is "/temporary" or "/trash";
+            var files=temp?temporary:backups;
+            if(path=="/history")await res.WriteAsJsonAsync(journal.Read());
+            else if(path is "/backups" or "/temporary")
+            {
+                await res.WriteAsJsonAsync(files.Read());
+            }
+            else if((path is "/recycle" or "/trash") && (manage || computer is Demo))
+            {
+                if(c.Request.ContentLength is not (>0 and <=32000)){res.StatusCode=400;return;}
+                var keys=await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body);
+                running=true;
+                var count=(int)Invoke(new Func<int>(()=>files.Recycle(keys??[],items=>computer is Demo ||
+                    MessageBox.Show(this,temp?$"Переместить в корзину выбранные временные файлы ({items.Length})? Закройте работающие программы перед очисткой.":$"Переместить в корзину копии ({items.Length})?\r\nЗа последние 7 дней: {items.Count(i=>i.Recent)}.\r\nЕсли вы недавно удалили программу, сначала проверьте, что всё работает. Копии могут понадобиться для восстановления записей.",
+                    temp?"ClearShelf · Временные файлы":"ClearShelf · Резервные копии",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)));
+                if(count>0)journal.Add(temp?"Временные файлы":"Копии","В корзину · "+count);
+                await res.WriteAsJsonAsync(count);
+            }
+            else if(path=="/list")
+            {
+                stage="Чтение реестра";
+                visited=found=checkedFiles=0;
+                int errors;
+                var rows=computer is WindowsComputer ? Catalog.Read(out errors,(n,f)=>{visited=n;found=f;}) : computer.Read(out errors);
+                found=rows.Count;
+                stage="Проверка файлов";
+                var output = new List<object>();
+                var fresh = new Dictionary<string,Package>();
+                var previous=inventory.ToDictionary(x=>x.Value,x=>x.Key);
+                var shared=rows.GroupBy(p=>p.Folder.TrimEnd('\\'),StringComparer.OrdinalIgnoreCase)
+                    .Where(g=>g.Count()>1).Select(g=>g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach(var item in rows)
+                {
+                    var key=previous.GetValueOrDefault(item)??Guid.NewGuid().ToString("N");
+                    fresh.Add(key,item);
+                    var check=item.Inspect(computer);
+                    output.Add(new {key,item.Name,item.Publisher,item.Version,item.Size,item.KB,item.Date,item.Scope,item.Kind,
+                        folderDate=computer is Demo || shared.Contains(item.Folder.TrimEnd('\\'))?"":item.FolderDate(),
+                        reviewCommand=check.Available && item.RequiresReview ? item.Command : "",category=item.Category(),platform=item.Platform(),check.Group,check.Explanation,check.Issue,check.Route,check.Available,
+                        everyone=item.Command.Contains("/allusers",StringComparison.OrdinalIgnoreCase)||item.Command.Contains("--system-level",StringComparison.OrdinalIgnoreCase),
+                        force=item.Command.Contains("/ForceUninstall",StringComparison.OrdinalIgnoreCase),
+                        measure=check.Group is "apps" or "games" && !shared.Contains(item.Folder.TrimEnd('\\')) && Measure.SafeFolder(item.Folder),
+                        after=removed.ContainsKey(item.Id),clean=check.Group=="leftovers"&&Cleanup.Eligible(item,computer)});
+                    checkedFiles++;
+                }
+                foreach(var old in removed.Values.ToArray())
+                {
+                    if(rows.Any(a=>a.Id==old.Id) || errors>0)continue;
+                    var matches=old.Remnants(computer.Exists);
+                    if(matches.Length==0)continue;
+                    var item=old with{Command="",Protected=true};
+                    var key=previous.GetValueOrDefault(item)??Guid.NewGuid().ToString("N");
+                    fresh.Add(key,item);
+                    output.Add(new {key,item.Name,item.Publisher,item.Version,size="—",kb=0L,item.Date,item.Scope,item.Kind,
+                        group="leftovers",explanation="После исчезновения записи найдены папки по пути установки или названию. Они могут содержать личные или общие данные.",
+                        issue="",route="Возможные файлы после удаления",available=false});
+                }
+                inventory.Clear();
+                foreach(var pair in fresh) inventory.TryAdd(pair.Key,pair.Value);
+                await res.WriteAsJsonAsync(new {mode=computer is Demo?"demo":manage?"manage":"preview",errors,rows=output});
+            }
+            else if(path=="/details" && inventory.TryGetValue(r.Query["key"].ToString(),out var entry))
+            {
+                var folders=entry.Remnants(computer.Exists);
+                await res.WriteAsJsonAsync(new {entry.Folder,file=entry.Plan(true,true)?.FileName,folders,registry=entry.Id,backup=Cleanup.Backups});
+            }
+            else if(path=="/settings" && computer is WindowsComputer && inventory.TryGetValue(r.Query["key"].ToString(),out var targetApp))
+            {
+                await res.WriteAsJsonAsync(WindowsEntry.Find(targetApp,inventory.Values.Count(x=>x.Name==targetApp.Name)==1));
+            }
+            else if(path=="/clean" && (manage || computer is Demo))
+            {
+                running=true;
+                if(c.Request.ContentLength is not (>0 and <=16000)){res.StatusCode=400;return;}
+                var keys=await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body);
+                if(keys==null||keys.Length is <1 or >400||keys.Any(k=>k==null||!inventory.ContainsKey(k)))
+                {res.StatusCode=400;return;}
+                var results=await Cleanup.Batch(keys.Select(k=>inventory[k]).ToArray(),computer);
+                for(int i=0;i<results.Length;i++)journal.Add("Реестр · "+inventory[keys[i]].Name,results[i]);
+                await res.WriteAsJsonAsync(results);
+            }
+            else if(path=="/browser") { Invoke(new Action(()=>{browserOpened=true;Open();})); await res.WriteAsJsonAsync(true); }
+            else if(path=="/run" && (manage || computer is Demo) && inventory.TryGetValue(r.Query["key"].ToString(),out var p))
+            {
+                running=true;
+                bool launched=false;
+                if(computer is not Demo)prefs=Preferences.Load();
+                bool reviewed=r.Query["reviewed"]=="1";
+                if(!reviewed && (p.RequiresReview||p.OptionalComponent||prefs.Confirm||p.Command.Contains("/allusers",StringComparison.OrdinalIgnoreCase)
+                    ||p.Command.Contains("--system-level",StringComparison.OrdinalIgnoreCase)||p.Command.Contains("/ForceUninstall",StringComparison.OrdinalIgnoreCase)))
+                {res.StatusCode=412;return;}
+                var outcome=await Workflow.Execute(computer,p,_=>reviewed||!prefs.Confirm,()=>launched=true,reviewed&&p.OptionalComponent,reviewed);
+                journal.Add("Удаление · "+p.Name,outcome);
+                if(launched)removed[p.Id]=p;
+                await res.WriteAsJsonAsync(outcome);
+            }
+            else res.StatusCode=404;
+        }
+        finally {running=false;gate.Release();}
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

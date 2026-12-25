@@ -1,0 +1,2 @@
+{"private":true,"scripts":{"build":"tsc --noEmit --jsx react-jsx --moduleResolution bundler --module esnext --target es2021 --skipLibCheck app.tsx && esbuild app.tsx --jsx=automatic --bundle --minify --outfile=public/app.js"},"dependencies":{"react":"19.2.3","react-dom":"19.2.3"},"devDependencies":{"esbuild":"0.25.12","typescript":"5.9.3","@types/react":"19.2.7","@types/react-dom":"19.2.3"}}
+

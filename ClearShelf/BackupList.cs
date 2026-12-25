@@ -1,0 +1,54 @@
+using System.Text.RegularExpressions;
+using Microsoft.VisualBasic.FileIO;
+using System.Security.Cryptography;
+using System.Text;
+
+record CopyInfo(string Key,string Name,string File,long Size,DateTime Created,bool Recent);
+sealed class BackupList(bool demo,bool temp=false)
+{
+    readonly List<CopyInfo> samples=temp?[new("tmp","example.tmp","example.tmp",102400,DateTime.UtcNow.AddDays(-12),false)]:[
+        new("alpha","Aurora Studio","Aurora.reg",2456,DateTime.UtcNow.AddDays(-1),true),
+        new("beta","Orbit Classic","Orbit.reg",1100,DateTime.UtcNow.AddDays(-42),false)];
+    internal static bool Valid(string file)=>Regex.IsMatch(file,@"^\d{8}-\d{6}-(32|64)-[A-F0-9]{10}-[a-f0-9]{32}\.reg\z");
+    string Root=>temp?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Temp"):Cleanup.Backups;
+    public List<CopyInfo> Read()
+    {
+        if(demo)return [..samples];
+        var dir=new DirectoryInfo(Root);
+        List<CopyInfo> result=[];
+        if(!dir.Exists||dir.Attributes.HasFlag(FileAttributes.ReparsePoint)||dir.Parent!.Attributes.HasFlag(FileAttributes.ReparsePoint))return result;
+        foreach(var f in dir.EnumerateFiles(temp?"*.tmp":"*.reg"))
+        try{
+            if(temp){
+                if(!f.Extension.Equals(".tmp",StringComparison.OrdinalIgnoreCase) ||
+                   (f.Attributes & (FileAttributes.ReparsePoint|FileAttributes.System|FileAttributes.Hidden|FileAttributes.ReadOnly))!=0 ||
+                   f.LastWriteTimeUtc>DateTime.UtcNow.AddDays(-7)||f.CreationTimeUtc>DateTime.UtcNow.AddDays(-7))continue;
+                using var probe=f.Open(FileMode.Open,FileAccess.Read,FileShare.None);
+                var hash=SHA256.HashData(Encoding.UTF8.GetBytes($"{f.FullName}|{f.Length}|{f.CreationTimeUtc.Ticks}|{f.LastWriteTimeUtc.Ticks}"));
+                result.Add(new(Convert.ToHexString(hash),f.Name,f.Name,f.Length,f.LastWriteTimeUtc,false));
+                continue;
+            }
+            if(!Valid(f.Name)||f.Attributes.HasFlag(FileAttributes.ReparsePoint)||f.Length>8_000_000)continue;
+            var lines=File.ReadLines(f.FullName).Take(100).ToArray();
+            if(lines.FirstOrDefault()!="Windows Registry Editor Version 5.00"||!lines.Any(l=>l.StartsWith("[HKEY_")&&l.Contains(@"\Uninstall\",StringComparison.OrdinalIgnoreCase)))continue;
+            var name=lines.FirstOrDefault(l=>l.StartsWith("\"DisplayName\"=\"",StringComparison.OrdinalIgnoreCase))?[15..].TrimEnd('"');
+            string key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{f.Name}|{f.Length}|{f.LastWriteTimeUtc.Ticks}")));
+            result.Add(new(key,name??f.Name,f.Name,f.Length,f.LastWriteTimeUtc,f.LastWriteTimeUtc>DateTime.UtcNow.AddDays(-7)));
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        return result.OrderByDescending(c=>c.Created).ToList();
+    }
+
+    public int Recycle(string[] keys,Func<CopyInfo[],bool> confirm)
+    {
+        var chosen=Read().Where(c=>keys.Contains(c.Key)).ToArray();
+        if(chosen.Length!=keys.Length||keys.Length==0||!confirm(chosen))return 0;
+        int count=0;
+        foreach(var c in Read().Where(c=>chosen.Contains(c)))
+        {
+            if(demo)samples.Remove(c);
+            else FileSystem.DeleteFile(Path.Combine(Root,c.File),UIOption.OnlyErrorDialogs,RecycleOption.SendToRecycleBin,UICancelOption.ThrowException);
+            count++;
+        }
+        return count;
+    }
+}

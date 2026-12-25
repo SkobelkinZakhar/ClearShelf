@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.18362.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <Version>0.11.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../source/UninstallTools/UninstallTools.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
+    <EmbeddedResource Include="public/*" />
+    <None Include="../NOTICE;../Licence.txt;LICENSE;README.md;Browser.cmd;Preview.cmd;Demo.cmd;React-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <Target Name="SkipUnusedWpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup><Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" /></ItemGroup>
+  </Target>
+  <Target Name="BrowserLauncher" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetDir)ClearShelf.exe" DestinationFiles="$(TargetDir)Browser.exe"/>
+  </Target>
+</Project>
+
+
+
+
+
+
+
+
+
+
+
+
