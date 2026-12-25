@@ -17,10 +17,12 @@ partial record Package(string Id, string Name, string Publisher, string Version,
             && Name.TrimEnd('.', ' ') == Name ? Path.Combine(root, Name) : "")
         .Where(p => Catalog.Local(p) && exists(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
+    public bool IsStore => Kind is "Store" or "StoreGame";
     public bool RequiresReview => Plan()==null && Plan(reviewRegistered:true)!=null;
 
     public ProcessStartInfo? Plan(bool allowComponent=false,bool reviewRegistered=false)
     {
+        if (IsStore)return null;
         if (SystemReason()!="" && !(allowComponent && OptionalComponent))return null;
         if(Installer && Command.Length==0 && Guid.TryParseExact(Id.Split('\\').Last(),"B",out var code))
             return new(Path.Combine(Environment.SystemDirectory,"msiexec.exe"),$"/x {code:B}"){UseShellExecute=true};

@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-sealed record Preferences(string Theme="system",bool Confirm=true,bool Compact=false,bool Measure=true,bool Icons=true,bool Approximate=true)
+sealed record Preferences(string Theme="system",bool Confirm=true,bool Compact=false,bool Measure=true,bool Icons=true,bool Approximate=true,bool DenseDisk=true)
 {
     static string FileName=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf","preferences.json");
     public bool Valid=>Theme is "system" or "light" or "dark";

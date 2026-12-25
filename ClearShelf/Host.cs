@@ -13,9 +13,11 @@ sealed class Host : Form
     readonly IComputer computer;
     readonly bool manage;
     readonly BackupList backups,temporary;
-    readonly DiskScan disk;
+    readonly DiskPool disk;
     readonly Journal journal;
     Preferences prefs;
+    readonly SemaphoreSlim changes=new(1);
+    readonly SemaphoreSlim settingsGate=new(1);
     readonly SemaphoreSlim gate = new(1);
     readonly System.Collections.Concurrent.ConcurrentDictionary<string,Package> inventory = new();
     readonly Dictionary<string,Package> removed = new();
@@ -31,13 +33,13 @@ sealed class Host : Form
     {
         if(smoke && pc is not Demo) throw new InvalidOperationException();
         computer = pc;
-        disk=new DiskScan(pc is Demo);
+        disk=new DiskPool(pc is Demo);
         backups=new BackupList(pc is Demo);
         temporary=new BackupList(pc is Demo,true);
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.13";
+        Text = "ClearShelf 0.15";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -79,10 +81,20 @@ sealed class Host : Form
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length")!="5") continue;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
                         await Task.Delay(350);
-                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.diskRows button').length===3")!="true")break;
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.fileTree .branch').length===3")!="true")break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[1].click()");
                         await Task.Delay(250);
-                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.diskRows button').length===2")!="true")break;
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('.fileTree .branch').length===2")!="true")break;
+                        await view.ExecuteScriptAsync("document.querySelector('.fileTree .branch').click()");
+                        await Task.Delay(250);
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.fileTree .branch')[1].click()");
+                        await Task.Delay(250);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('.fileTree .leaf')")!="true")break;
+                        foreach(var driveIndex in new[]{0,1}){
+                            await view.ExecuteScriptAsync($"document.querySelectorAll('.platforms button')[{driveIndex}].click()");
+                            await Task.Delay(300);
+                        }
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('.fileTree .leaf')")!="true")break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[5].click()");
                         await Task.Delay(350);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.backup').length===2")!="true")break;
@@ -231,6 +243,11 @@ sealed class Host : Form
             if(!(await client.PostAsync(origin+"/run?reviewed=1&key="+key,null)).IsSuccessStatusCode || demo.Calls!=1) return 36;
             if(!(await (await client.PostAsync(origin+"/history",null)).Content.ReadAsStringAsync()).Contains("Aurora Studio"))return 81;
             if(!(await (await client.PostAsync(origin+"/temporary",null)).Content.ReadAsStringAsync()).Contains("example.tmp"))return 82;
+            await gate.WaitAsync();
+            var pendingDetails=client.PostAsync(origin+"/details?key="+key,null);
+            await Task.Delay(150);
+            gate.Release();
+            if(!(await pendingDetails).IsSuccessStatusCode)return 92;
             var recommendations=await client.PostAsync(origin+"/recommendations",null);
             using var recommendationData=System.Text.Json.JsonDocument.Parse(await recommendations.Content.ReadAsStringAsync());
             if(recommendationData.RootElement.GetProperty("files").GetInt32()!=1 ||
@@ -290,10 +307,12 @@ sealed class Host : Form
             await res.WriteAsJsonAsync(disk.Reveal(r.Query["file"].ToString()));
             return;
         }
+        if(path=="/disk-summary"){await res.WriteAsJsonAsync(disk.Summary());return;}
         if(path=="/disk"){
-            if(r.Query["stop"]=="1")disk.Stop();
-            if(r.Query.ContainsKey("drive"))disk.Start(r.Query["drive"].ToString());
-            await res.WriteAsJsonAsync(disk.Report(r.Query["path"].ToString()));
+            if(r.Query["stop"]=="1")disk.Pause();
+            if(r.Query.ContainsKey("drive"))disk.Start(r.Query["drive"].ToString(),r.Query["reset"]=="1");
+            var paths=r.ContentLength is >0 and <1000000 ? await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body):[];
+            await res.WriteAsJsonAsync(disk.Report(paths??[]));
             return;
         }
         if(path=="/progress")
@@ -335,7 +354,7 @@ sealed class Host : Form
             {
                 if(r.Query.ContainsKey("theme"))
                 {
-                    var next=new Preferences(r.Query["theme"].ToString(),r.Query["confirm"]!="false",r.Query["compact"]=="true",r.Query["measure"]!="false",r.Query["icons"]!="false",r.Query["approximate"]!="false");
+                    var next=new Preferences(r.Query["theme"].ToString(),r.Query["confirm"]!="false",r.Query["compact"]=="true",r.Query["measure"]!="false",r.Query["icons"]!="false",r.Query["approximate"]!="false",r.Query["denseDisk"]!="false");
                     if(!next.Valid){res.StatusCode=400;return;}
                     if(computer is not Demo)
                     {
@@ -348,7 +367,22 @@ sealed class Host : Form
                 else if(computer is not Demo)prefs=Preferences.Load();
                 await res.WriteAsJsonAsync(prefs);return;
             }
-        if (!await gate.WaitAsync(0)) {res.StatusCode=409;return;}
+        if(path=="/settings" && computer is WindowsComputer){
+            await settingsGate.WaitAsync(c.RequestAborted);
+            try{
+                if(!inventory.TryGetValue(r.Query["key"].ToString(),out var targetApp)){
+                    await res.WriteAsJsonAsync("Обновите список приложений.");
+                    return;
+                }
+                var unique=inventory.Values.Count(x=>x.Name==targetApp.Name)==1;
+                await res.WriteAsJsonAsync(WindowsEntry.Find(targetApp,unique));
+            }finally{settingsGate.Release();}
+            return;
+        }
+        bool changing=path is "/run" or "/clean" or "/recycle" or "/trash";
+        if(changing && !await changes.WaitAsync(0)){res.StatusCode=409;return;}
+        try{await gate.WaitAsync(c.RequestAborted);}
+        catch{if(changing)changes.Release();throw;}
         try
         {
             bool temp=path is "/temporary" or "/trash";
@@ -379,6 +413,10 @@ sealed class Host : Form
                 visited=found=checkedFiles=0;
                 int errors;
                 var rows=computer is WindowsComputer ? Catalog.Read(out errors,(n,f)=>{visited=n;found=f;}) : computer.Read(out errors);
+                if(computer is WindowsComputer){
+                    try{rows=Catalog.DistinctRows(rows.Concat(await StorePackages.Read(c.RequestAborted)));}
+                    catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException or OperationCanceledException){errors++;}
+                }
                 found=rows.Count;
                 stage="Проверка файлов";
                 var output = new List<object>();
@@ -421,10 +459,6 @@ sealed class Host : Form
                 var folders=entry.Remnants(computer.Exists);
                 await res.WriteAsJsonAsync(new {entry.Folder,file=entry.Plan(true,true)?.FileName,folders,diagnostic=Diagnostics.Describe(entry,computer),registry=entry.Id,backup=Cleanup.Backups});
             }
-            else if(path=="/settings" && computer is WindowsComputer && inventory.TryGetValue(r.Query["key"].ToString(),out var targetApp))
-            {
-                await res.WriteAsJsonAsync(WindowsEntry.Find(targetApp,inventory.Values.Count(x=>x.Name==targetApp.Name)==1));
-            }
             else if(path=="/clean" && (manage || computer is Demo))
             {
                 running=true;
@@ -453,9 +487,11 @@ sealed class Host : Form
             }
             else res.StatusCode=404;
         }
-        finally {running=false;gate.Release();}
+        finally {running=false;gate.Release();if(changing)changes.Release();}
     }
 }
+
+
 
 
 

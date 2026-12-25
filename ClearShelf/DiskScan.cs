@@ -6,7 +6,7 @@ sealed class DiskScan(bool demo)
         public readonly Branch? Parent=parent;
         public long Bytes,Files;
         public readonly List<Branch> Children=[];
-        public readonly PriorityQueue<FileRow,long> Largest=new();
+        public readonly List<FileRow> Direct=[];
     }
     record FileRow(string Name,long Size,DateTime Modified);
     readonly PriorityQueue<FileRow,long> oldFiles=new();
@@ -26,7 +26,7 @@ sealed class DiskScan(bool demo)
     int skipped;
     long capacity,free;
     public string SystemDrive=>demo?@"C:\":Path.GetPathRoot(Environment.SystemDirectory)!;
-    string[] Drives()=>demo?[@"C:\",@"D:\"]:DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed && d.IsReady).Select(d=>d.Name).ToArray();
+    public string[] Drives()=>demo?[@"C:\",@"D:\"]:DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed && d.IsReady).Select(d=>d.Name).ToArray();
 
     public void Stop(){
         lock(sync){
@@ -53,6 +53,7 @@ sealed class DiskScan(bool demo)
                 free=180L<<30;
                 foreach(var name in drive==SystemDrive?new[]{"Games","Users","Windows"}:new[]{"Media","Projects"}){
                     var child=new Branch(Path.Combine(root,name),start){Bytes=(100L-start.Children.Count*25L)<<30,Files=1250};
+                    child.Direct.Add(new("Demo.dat",child.Bytes,DateTime.UtcNow));
                     tree.Add(child.PathName,child);
                     start.Children.Add(child);
                     start.Bytes+=child.Bytes;
@@ -81,12 +82,12 @@ sealed class DiskScan(bool demo)
             var stack=new Stack<Branch>();
             stack.Push(start);
             while(stack.TryPop(out var folder)){
-                token.ThrowIfCancellationRequested();
+                running.Wait(token);
                 try{
                     var directory=new DirectoryInfo(folder.PathName);
                     if(directory.Attributes.HasFlag(FileAttributes.ReparsePoint))continue;
                     foreach(var entry in directory.EnumerateFileSystemInfos()){
-                        token.ThrowIfCancellationRequested();
+                        running.Wait(token);
                         if(entry.Attributes.HasFlag(FileAttributes.ReparsePoint)){
                             lock(sync)if(!token.IsCancellationRequested)skipped++;
                             continue;
@@ -109,8 +110,7 @@ sealed class DiskScan(bool demo)
                                     oldFiles.Enqueue(new(f.FullName,f.Length,f.LastWriteTimeUtc),f.Length);
                                     if(oldFiles.Count>100)oldFiles.Dequeue();
                                 }
-                                folder.Largest.Enqueue(new(f.Name,f.Length,f.LastWriteTimeUtc),f.Length);
-                                if(folder.Largest.Count>10)folder.Largest.Dequeue();
+                                folder.Direct.Add(new(f.Name,f.Length,f.LastWriteTimeUtc));
                             }
                         }
                     }
@@ -124,15 +124,34 @@ sealed class DiskScan(bool demo)
         catch(Exception){lock(sync)if(!token.IsCancellationRequested)state="Ошибка чтения диска";}
     }
 
-    public object Report(string path){
-        var drives=Drives();
+
+    readonly ManualResetEventSlim running=new(true);
+    public void Pause(){
+        lock(sync)if(state=="Сканирование"){
+            running.Reset();
+            state="Пауза";
+        }
+    }
+    public void Resume(){
+        lock(sync)if(state=="Пауза"){
+            state="Сканирование";
+            running.Set();
+        }
+    }
+    public object Summary(){
+        lock(sync)return new{root,state,skipped,scanned=tree[root].Files,size=tree[root].Bytes,
+            old=oldFiles.UnorderedItems.Select(x=>x.Element).OrderByDescending(x=>x.Size).ToArray()};
+    }
+    public object Report(string[] paths){
         lock(sync){
-            var node=tree.GetValueOrDefault(path)??tree[root];
-            return new{drives,root,state,capacity,free,skipped,system=SystemDrive,
-                path=node.PathName,parent=node.Parent?.PathName,size=node.Bytes,node.Files,
-                scanned=tree[root].Files,old=oldFiles.UnorderedItems.Select(x=>x.Element).OrderByDescending(x=>x.Size).ToArray(),
-                folders=node.Children.OrderByDescending(c=>c.Bytes).Select(c=>new{path=c.PathName,size=c.Bytes,c.Files}).ToArray(),
-                largest=node.Largest.UnorderedItems.Select(x=>x.Element).OrderByDescending(x=>x.Size).ToArray()};
+            var nodes=paths.Prepend(root).Distinct().Where(tree.ContainsKey).Select(path=>{
+                var node=tree[path];
+                return new{path,size=node.Bytes,node.Files,
+                    folders=node.Children.OrderByDescending(c=>c.Bytes).Select(c=>new{path=c.PathName,size=c.Bytes,c.Files}).ToArray(),
+                    direct=node.Direct.Sum(f=>f.Size),count=node.Direct.Count,
+                    filesHere=paths.Contains(path+"|files")?node.Direct.OrderByDescending(f=>f.Size).ToArray():[]};
+            }).ToArray();
+            return new{drives=Drives(),root,state,capacity,free,skipped,scanned=tree[root].Files,nodes};
         }
     }
 }

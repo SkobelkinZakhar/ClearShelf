@@ -14,6 +14,8 @@ partial record Package
 
     public string Platform()
     {
+        if(Kind=="StoreGame")return "Xbox";
+        if(IsStore)return "";
         if(SteamId!=""||Kind=="Steam")return "Steam";
         string id=Id.Split('\\').Last();
         if(Match(Name,@"^(Battle\.net|Epic Games Launcher|GOG Galaxy|Steam|VK Play Игровой центр)$"))return "";

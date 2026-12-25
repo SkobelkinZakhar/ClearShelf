@@ -11,6 +11,7 @@ static class WindowsEntry
     internal static bool Matches(Package p,string title,string id,bool unique)
     {
         if(!Normalize(p.Name).Equals(Normalize(title),StringComparison.OrdinalIgnoreCase))return false;
+        if(p.IsStore && unique && id.EndsWith("_TitleTextBlock",StringComparison.OrdinalIgnoreCase))return true;
         return id.Length==0?unique:id.Equals(p.Id.Split('\\').Last()+"_TitleTextBlock",StringComparison.OrdinalIgnoreCase);
     }
 
