@@ -56,8 +56,8 @@ function Menu(){
   window.addEventListener("keydown",escape)
   return ()=>{window.removeEventListener("shelfMenu",open);window.removeEventListener("click",close);window.removeEventListener("scroll",close,true);window.removeEventListener("keydown",escape)}
  },[])
- return menu?<div role="menu" className="popup" style={{left:Math.min(menu.x,innerWidth-230),top:Math.max(0,Math.min(menu.y,innerHeight-245))}}>
- {Object.entries(menu.actions).map(([label,action])=><button role="menuitem" key={label} onClick={action}>{label}</button>)}</div>:null
+ return menu?<div role="menu" className="popup" style={{left:Math.min(menu.x,innerWidth-255),top:Math.max(0,Math.min(menu.y,innerHeight-Object.keys(menu.actions).length*34-24))}}>
+ {Object.entries(menu.actions).map(([label,action])=><button role="menuitem" className={label.startsWith("В корзину")?"danger":""} key={label} onClick={action}>{label}</button>)}</div>:null
 }
 function DialogFrame({cancel,children}:{cancel:()=>void,children:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null)
@@ -116,22 +116,23 @@ function Backups({mode,temp=false,extra}:{temp?:boolean,extra?:React.ReactNode,m
  <button disabled={busy} onClick={()=>choose(shown.slice(0,400).map(a=>a.key))}>Выбрать до 400</button></>}{!temp&&mode!=="preview"&&<button disabled={busy} onClick={()=>choose(items.filter(a=>!a.recent).slice(0,400).map(a=>a.key))}>Выбрать старше 7 дней</button>}
  {!temp&&mode!=="preview"&&<button disabled={busy||!items.length||items.length>400} onClick={()=>{setAll(true);ask(true)}}>Выбрать все</button>}
  <button disabled={busy} onClick={()=>choose([])}>Снять отметки</button><button disabled={busy} onClick={refresh}>Обновить</button></section>
- <article>{(temp?Array.from(new Set(items.map(a=>a.category))):[""]).map(category=>{const group=temp?shown.filter(a=>a.category===category):shown;const entries=group.map(a=><label className="backup" key={a.key} onContextMenu={e=>context(e,{"Копировать путь":()=>navigator.clipboard.writeText(a.file),...(mode!=="preview"?{"Выбрать":()=>choose([a.key])}:{})})}>
+ <article className="cleanupList">{extra&&<h2>Быстрая очистка</h2>}{(temp?Array.from(new Set(items.map(a=>a.category))):[""]).map(category=>{const group=temp?shown.filter(a=>a.category===category):shown;const entries=group.map(a=><label className="backup" key={a.key} onContextMenu={e=>context(e,{"Копировать путь":()=>navigator.clipboard.writeText(a.file),...(mode!=="preview"?{"Выбрать":()=>choose([a.key])}:{})})}>
  <input type="checkbox" disabled={busy||mode==="preview"} checked={keys.includes(a.key)} onChange={e=>choose(e.target.checked?[...keys,a.key]:keys.filter(k=>k!==a.key))}/>
  <span><b>{a.name}</b> {a.recent&&<em>Недавняя</em>}<small style={{overflowWrap:"anywhere"}}>{a.file}</small></span><span>{new Date(a.created).toLocaleString("ru")}<small>{Math.ceil(a.size/1024)} КБ</small></span></label>);return temp?<details key={category}><summary><input type="checkbox" disabled={busy||mode==="preview"} checked={group.every(a=>keys.includes(a.key))} onChange={e=>{const rest=keys.filter(k=>!group.some(a=>a.key===k));choose(e.target.checked?[...rest,...group.map(a=>a.key)].slice(0,400):rest)}}/>{category} · {group.length} · {volume(group.reduce((sum,a)=>sum+a.size,0))} · выбрано {group.filter(a=>keys.includes(a.key)).length}</summary>{entries}</details>:entries})}
- {!items.length&&<p>{busy?"Чтение…":temp?"Старых временных файлов нет.":"Копий ClearShelf пока нет."}</p>}{extra}</article>
+ {busy&&<progress className="loadBar"/>}{!items.length&&<p>{busy?"Чтение…":temp?"Старых временных файлов нет.":"Копий ClearShelf пока нет."}</p>}{extra}</article>
  <footer><div>{message||"Всего файлов: "+items.length}<small>{picked.length>400?"Выберите не более 400 файлов":"Выбрано: "+picked.length+" · "+volume(picked.reduce((n,f)=>n+f.size,0))}</small></div>
  {mode!=="preview"&&<button className="active" disabled={busy||!keys.length||keys.length>400} onClick={()=>recycle()}>{mode==="demo"?"Имитировать очистку":"В корзину"}</button>}</footer></>
 }
 type Entry={path:string,size:number,files:number}
 type DiskNode=Entry&{direct:number,count:number,folders:Entry[],filesHere:{name:string,size:number,modified:string}[]}
-type Summary={root:string,state:string,skipped:number,scanned:number,size:number,old:{name:string,size:number}[]}
+type Summary={used:number,root:string,state:string,skipped:number,scanned:number,size:number,old:{name:string,size:number}[]}
 type Report=Summary&{scanning?:string,paused:boolean,nodes:DiskNode[],drives:string[],free:number,capacity:number}
 function volume(n:number){
  return n<1048576?Math.ceil(n/1024)+" КБ":bytes(n/1024)
 }
 const expanded=new Set<string>()
-function Disk({clean,dense}:{clean:()=>void,dense:boolean}){
+function Disk({clean,dense,manage}:{clean:()=>void,dense:boolean,manage:boolean}){
+ const [info,setInfo]=useState<{name:string,path:string,size:number,files:number,pct:number}>()
  const [selected,select]=useState<string[]>([])
  const [notice,note]=useState("")
  const [sort,order]=useState("size")
@@ -164,14 +165,14 @@ function Disk({clean,dense}:{clean:()=>void,dense:boolean}){
  }
  const displayed:string[]=[]
  async function act(action:string,paths:string[],confirmed=false){
-  if(!confirmed&&action!=="show"){setFolderName("");setPending({action,paths});return}
+  if(!confirmed&&action!=="show"&&action!=="open"){setFolderName("");setPending({action,paths});return}
   setPending(undefined)
   const name=action==="mkdir"?folderName:undefined
   try{
    const result=await request("disk-action?reviewed=1",undefined,JSON.stringify({action,paths,name}))
    note(result)
    if(result==="Папка создана"||result.startsWith("В корзине")||result.startsWith("Операция прервана")){
-    select([]);read(drive+"&reset=1")
+    select([]);await read()
    }
   }catch(e){note(String(e))}
  }
@@ -182,17 +183,38 @@ function Disk({clean,dense}:{clean:()=>void,dense:boolean}){
  function row(key:string,name:string,size:number,files:number,parent:number,depth:number,leaf=false){
   const pct=parent?100*size/parent:0
   const group=key.endsWith("|files")
-  if(!group)displayed.push(key)
+  const bin=key.split("\\").some(part=>["$recycle.bin","recycler"].includes(part.toLowerCase()))
+  const editable=!bin&&!group&&manage
+  if(editable)displayed.push(key)
   const checked=selected.includes(key)
-  return <div key={key} className={"diskLine"+(checked?" marked":"")} onContextMenu={e=>context(e,{
-   ...(!leaf?{[expanded.has(key)?"Свернуть":"Раскрыть"]:()=>toggle(key)}:{}),
-   ...(!group?{"Копировать путь":()=>navigator.clipboard.writeText(key),"В Проводнике":()=>act("show",[key]),...(!leaf?{"Создать папку":()=>act("mkdir",[key])}:{}),"В корзину":()=>act("trash",checked?selected:[key])}:{})
-  })}>
-  {!group&&<input type="checkbox" aria-label={name} checked={checked} onChange={e=>select(e.target.checked?[...selected,key]:selected.filter(p=>p!==key))}/>}
-  <button className={leaf?"leaf":"branch"} title={key} disabled={leaf} aria-expanded={leaf?undefined:expanded.has(key)} onClick={()=>toggle(key)}>
+  const mark=()=>select(checked?selected.filter(p=>p!==key):[...selected,key])
+  const folder=group?key.slice(0,-6):key
+  const actions:Actions={}
+  if(!leaf){
+   actions[expanded.has(key)?"Свернуть":"Раскрыть"]=()=>toggle(key)
+   actions["Свернуть вложенные"]=()=>{
+    for(const child of expanded)if(child.startsWith(folder+"\\")||child===folder+"|files")expanded.delete(child)
+    read()
+   }
+  }
+  if(!leaf&&!group)actions["Открыть папку"]=()=>act("open",[key])
+  if(!group)actions["Показать в Проводнике"]=()=>act("show",[key])
+  actions["Сведения"]=()=>setInfo({name,path:folder,size,files,pct})
+  actions["Копировать путь"]=()=>navigator.clipboard.writeText(folder)
+  actions["Копировать имя"]=()=>navigator.clipboard.writeText(name)
+  actions["Копировать размер"]=()=>navigator.clipboard.writeText(volume(size))
+  actions["Копировать строку"]=()=>navigator.clipboard.writeText([folder,volume(size),files,pct.toFixed(1)+"%"].join("\t"))
+  if(editable){
+   actions[checked?"Снять отметку":"Отметить"]=mark
+   if(!leaf)actions["Создать папку"]=()=>act("mkdir",[key])
+   actions[checked&&selected.length>1?"В корзину ("+selected.length+")":"В корзину"]=()=>act("trash",checked?selected:[key])
+  }
+  if(selected.length)actions["Снять все отметки"]=()=>select([])
+  return <div key={key} data-level={leaf?"file":depth===0?"root":depth%2?"child":"deep"} className={"diskLine"+(checked?" marked":"")} onContextMenu={e=>context(e,actions)}>
+  {editable&&<input type="checkbox" aria-label={name} checked={checked} onChange={mark}/>}  <button className={leaf?"leaf":"branch"} title={key} disabled={leaf} aria-expanded={leaf?undefined:expanded.has(key)} onClick={()=>toggle(key)}>
    <span className={depth?"nested":""} style={{paddingLeft:depth*18+6}}>{leaf?"· ":expanded.has(key)?"▾ ":"▸ "}{name}</span>
    <strong>{volume(size)}</strong><span>{files.toLocaleString("ru")}</span>
-   <span className="ratio"><progress value={pct} max={100}/>{pct.toFixed(1)}%</span></button></div>
+   <span title={"Доля в родительской папке · "+pct.toFixed(2)+"%"} className="ratio"><progress value={pct} max={100}/>{pct.toFixed(1)}%</span></button></div>
  }
  function children(n:DiskNode,depth:number):React.ReactNode{
   const key=n.path+"|files"
@@ -204,6 +226,9 @@ function Disk({clean,dense}:{clean:()=>void,dense:boolean}){
   </>
  }
  return <>
+ {info&&<Modal title={info.name} cancel={()=>setInfo(undefined)} label="Скопировать путь" accept={()=>{navigator.clipboard.writeText(info.path);setInfo(undefined)}}>
+  <p>{info.path}</p><p>{volume(info.size)} · {info.files.toLocaleString("ru")} файлов · {info.pct.toFixed(1)}% в родительской папке</p>
+ </Modal>}
  {pending&&<Modal title={pending.action==="mkdir"?"Создать папку":"Переместить в корзину с содержимым?"}
   label={pending.action==="mkdir"?"Создать":"В корзину"} disabled={pending.action==="mkdir"&&!folderName.trim()}
   cancel={()=>setPending(undefined)} accept={()=>act(pending.action,pending.paths,true)}>
@@ -213,12 +238,34 @@ function Disk({clean,dense}:{clean:()=>void,dense:boolean}){
  <div className="platforms">{d.drives.map(root=><button key={root} className={root===d.root?"active":""} onClick={()=>{select([]);note("");read("drive="+encodeURIComponent(root))}}>{root}</button>)}
  {(d.scanning||d.paused)&&<button onClick={()=>read(d.paused?drive:"stop=1")}>{d.paused?"Продолжить":"Пауза"}</button>}
  <button onClick={()=>read(drive+"&reset=1")}>Пересчитать</button><button onClick={()=>{expanded.clear();read()}}>Свернуть всё</button><button onClick={clean}>Полная очистка</button></div>
- <div className="scan">{d.scanning&&<progress/>}{d.scanning&&d.scanning!==d.root?"Анализ "+d.scanning+" · "+d.root+" "+d.state:d.state} · {d.scanned.toLocaleString("ru")} файлов · {volume(d.nodes[0].size)} · пропущено {d.skipped}</div>
+ <div className="diskMeta">{d.root} · {d.state} · {d.scanned.toLocaleString("ru")} файлов · {volume(d.nodes[0].size)} · пропущено {d.skipped}</div>
  <article className={dense?"fileTree dense":"fileTree"}>
  {(()=>{const body=children(d.nodes[0],0)
  return <><div className="treeHead tableTitle"><input type="checkbox" aria-label="Выбрать все видимые" checked={!!displayed.length&&displayed.every(p=>selected.includes(p))} onChange={e=>select(e.target.checked?displayed:[])}/>
  {["name","size","files","share"].map((id,i)=><SortLabel key={id} label={["Папка или файл","Размер","Файлы","Доля в папке"][i]} active={sort===id} descending={reverse} click={()=>{flip(sort===id?!reverse:id!=="name");order(id)}}/>)}</div>{body}</>})()}</article>
  <footer>{notice||d.root} {selected.length>0&&<button disabled={selected.length>400} onClick={()=>act("trash",selected)}>В корзину ({selected.length})</button>} · свободно {volume(d.free)} из {volume(d.capacity)}</footer></>
+}
+function ScanStatus(){
+ const [reports,set]=useState<Summary[]>([])
+ useEffect(()=>{
+  let live=true
+  let timer=0
+  async function poll(){
+   try{
+    const rows=await request("disk-progress")
+    if(live)set(rows)
+   }catch{}
+   if(live)timer=window.setTimeout(poll,1600)
+  }
+  poll()
+  return ()=>{live=false;clearTimeout(timer)}
+ },[])
+ const current=reports.find(r=>r.state==="Сканирование")??reports.find(r=>r.state==="Пауза")
+ if(!current)return null
+ const pct=current.used?Math.min(99,Math.floor(current.size*100/current.used)):0
+ return <div className="scanStatus" role="status" title="Оценка по сумме размеров файлов относительно занятого места. Сжатие, ссылки и права доступа влияют на точность.">
+ <b>{current.state} {current.root}</b><progress max={100} value={current.used?pct:undefined}/>
+ <span>{current.used?"≈ "+pct+"% · ":""}{volume(current.size)} · {current.scanned.toLocaleString("ru")} файлов</span></div>
 }
 function Review({demo}:{demo:boolean}){
  const [reports,set]=useState<Summary[]>([])
@@ -229,8 +276,8 @@ function Review({demo}:{demo:boolean}){
   const timer=setInterval(poll,1800)
   return ()=>{live=false;clearInterval(timer)}
  },[])
- return <>{reports.map(d=><details open key={d.root}><summary>{d.root} · {d.state} · {d.scanned.toLocaleString("ru")} файлов · {volume(d.size)} · кандидатов {d.old.length}</summary>
- {d.state==="Сканирование"&&<progress/>}
+ return <>{reports.map(d=><details key={d.root}><summary>{d.root} · {d.state} · {d.old.length} файлов для проверки · {volume(d.old.reduce((sum,f)=>sum+f.size,0))}</summary>
+ {d.state==="Сканирование"&&<progress max={d.used||1} value={Math.min(d.size,d.used)}/>}
  {d.old.map(f=><button className="candidate" key={f.name} disabled={demo} onClick={()=>request("reveal?file="+encodeURIComponent(f.name))}>{f.name} · {volume(f.size)} ↗</button>)}</details>)}</>
 }
 function App(){
@@ -337,7 +384,7 @@ function App(){
   window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key)
  },[])
  const [smart,setSmart]=useState(false)
- const [temp,setTemp]=useState(false),[category,setCategory]=useState("Все")
+ const [temp,setTemp]=useState(true),[category,setCategory]=useState("Все")
  const [archive,setArchive]=useState(false),[past,setPast]=useState<string[]>([])
  useEffect(()=>{
   if(!archive||page!==4||busy)return
@@ -382,6 +429,7 @@ function App(){
   back.current={page,tab,query,sort,descending,limit,top:el.scrollTop,anchor:anchor?.dataset.key,offset:anchor?anchor.getBoundingClientRect().top-y:0}
  }
  function go(i:number){
+  if(i===3){setSmart(false);setTemp(true)}
   if(i===4&&!busy)capture()
   restoring.current=false
   show(i);search("");filter(0);select([]);close()
@@ -437,15 +485,15 @@ function App(){
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===5?9:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.17 · BCU</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.18 · BCU</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
+ <ScanStatus/>
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" из "+count.found:"проверено "+count.visited+" · найдено "+count.found}</div>:
  active?<div className="scan" role="status"><progress/> Ожидание · {active}</div>:null}
  {error&&<p role="alert">{error}</p>}
- {page===3&&<div className="platforms">{["Записи реестра","Быстрая"].map((n,i)=><button key={n} disabled={busy} className={!smart&&temp===!!i?"active":""} onClick={()=>{select([]);setSmart(false);setTemp(!!i)}}>{n}</button>)}<button className={smart?"active":""} disabled={busy} onClick={()=>setSmart(true)}>Полная</button></div>}
- {page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
- {page===7?<Disk dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&(smart||temp)?<Backups temp mode={mode} extra={smart&&<div className="reviewPanel"><h2>Проверить на дисках</h2><p>Файлы от 500 МБ без изменений 180 дней. Открываются в Проводнике для ручной проверки.</p><Review demo={mode==="demo"}/><button onClick={()=>go(7)}>Выбрать диск</button><h2>Устаревшие записи Windows</h2><p>Доступно для проверки · {rows.filter(a=>a.group==="leftovers"&&a.clean).length}</p>
+ {page===3&&<div className="platforms">{["Быстрая","Полная","Записи реестра"].map((n,i)=><button key={n} disabled={busy} className={(smart?1:temp?0:2)===i?"active":""} onClick={()=>{select([]);filter(0);setSmart(i===1);setTemp(i!==2)}}>{n}</button>)}</div>} {page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
+ {page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&(smart||temp)?<Backups temp mode={mode} extra={smart&&<div className="reviewPanel"><h2>Крупные файлы для проверки</h2><p>От 500 МБ · без изменений 180 дней · открыть в Проводнике</p><Review demo={mode==="demo"}/><button onClick={()=>go(7)}>Выбрать диск</button><h2>Устаревшие записи Windows</h2><p>Доступно для проверки · {rows.filter(a=>a.group==="leftovers"&&a.clean).length}</p>
  <button onClick={()=>{setSmart(false);setTemp(false);filter(1)}}>Проверить записи</button>
  </div>}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
  <h2>Оформление</h2>
@@ -506,6 +554,7 @@ function App(){
  </main></div>
 }
 createRoot(document.getElementById("root")!).render(<App/>)
+
 
 
 

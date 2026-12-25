@@ -2,6 +2,14 @@ static class Checks
 {
     public static int Run()
     {
+        var disk=new DiskScan(true);
+        disk.Start(disk.SystemDrive,()=>{});
+        disk.Update(@"C:\Games\Empty",true);
+        if(!disk.Contains(@"C:\Games\Empty"))return 94;
+        disk.Update(@"C:\Games",false);
+        if(disk.Contains(@"C:\Games\Empty")||!disk.Contains(@"C:\Users"))return 95;
+        var summary=System.Text.Json.JsonSerializer.SerializeToElement(disk.Progress());
+        if(summary.GetProperty("size").GetInt64()!=(125L<<30))return 96;
         var pc = new Demo();
         var app = pc.Items[0];
         var orphan=app with {Name="Balatro", Id="Balatro_is1", Folder=@"C:\Games\Balatro\", Command=@"""C:\Games\Balatro\unins000.exe"""};

@@ -39,7 +39,7 @@ sealed class Host : Form
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.17";
+        Text = "ClearShelf 0.18";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -132,10 +132,10 @@ sealed class Host : Form
                         if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Quartz') && !document.querySelector('.remove')")!="true") break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[3].click()");
                         await Task.Delay(150);
-                        await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[2].click()");
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[1].click()");
                         await Task.Delay(350);
                         if(await view.ExecuteScriptAsync("!!document.querySelector('.backup') && document.querySelectorAll('.reviewPanel details').length===2")!="true")break;
-                        await view.ExecuteScriptAsync("document.querySelector('.platforms button').click()");
+                        await view.ExecuteScriptAsync("document.querySelectorAll('.platforms button')[2].click()");
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelector('.name')?.textContent.includes('Orbit') && !document.querySelector('.remove')")!="true") break;
                         await view.ExecuteScriptAsync("document.querySelector('section button').click()");
@@ -313,6 +313,7 @@ sealed class Host : Form
             await res.WriteAsJsonAsync(disk.Reveal(r.Query["file"].ToString()));
             return;
         }
+        if(path=="/disk-progress"){await res.WriteAsJsonAsync(disk.Progress());return;}
         if(path=="/disk-summary"){await res.WriteAsJsonAsync(disk.Summary());return;}
         if(path=="/disk"){
             if(r.Query["stop"]=="1")disk.Pause();
@@ -417,7 +418,7 @@ sealed class Host : Form
                 if(c.Request.ContentLength is not (>0 and <=32000)){res.StatusCode=400;return;}
                 var keys=await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body);
                 running=true;
-                var count=(int)Invoke(new Func<int>(()=>files.Recycle(keys??[],_=>true)));
+                var count=(int)Invoke(new Func<int>(()=>files.Recycle(keys??[],_=>true,file=>disk.Update(file))));
                 if(count>0)journal.Add(temp?"Временные файлы":"Копии","В корзину · "+count);
                 await res.WriteAsJsonAsync(count);
             }

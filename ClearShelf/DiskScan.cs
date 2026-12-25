@@ -10,6 +10,46 @@ sealed class DiskScan(bool demo)
     }
     record FileRow(string Name,long Size,DateTime Modified);
     readonly PriorityQueue<FileRow,long> oldFiles=new();
+    readonly HashSet<string> removed=new(StringComparer.OrdinalIgnoreCase);
+    public void Update(string path,bool created){
+        lock(sync){
+            var parentPath=Path.GetDirectoryName(path);
+            if(parentPath==null || !tree.TryGetValue(parentPath,out var parent))return;
+            if(created){
+                removed.Remove(path);
+                var added=new Branch(path,parent);
+                if(tree.TryAdd(path,added))parent.Children.Add(added);
+                return;
+            }
+            removed.Add(path);
+            long bytes,files;
+            if(tree.Remove(path,out var folder)){
+                parent.Children.Remove(folder);
+                bytes=folder.Bytes;
+                files=folder.Files;
+                var pending=new Stack<Branch>(folder.Children);
+                while(pending.TryPop(out var child)){
+                    tree.Remove(child.PathName);
+                    foreach(var nested in child.Children)pending.Push(nested);
+                }
+            }else{
+                var file=parent.Direct.Find(f=>f.Name.Equals(Path.GetFileName(path),StringComparison.OrdinalIgnoreCase));
+                if(file==null)return;
+                parent.Direct.Remove(file);
+                bytes=file.Size;
+                files=1;
+            }
+            for(Branch? current=parent;current!=null;current=current.Parent){
+                current.Bytes-=bytes;
+                current.Files-=files;
+            }
+            var retained=oldFiles.UnorderedItems.Where(x=>!x.Element.Name.Equals(path,StringComparison.OrdinalIgnoreCase) &&
+                !x.Element.Name.StartsWith(path+"\\",StringComparison.OrdinalIgnoreCase)).ToArray();
+            oldFiles.Clear();
+            oldFiles.EnqueueRange(retained);
+        }
+    }
+
     public bool Contains(string path){
         lock(sync){
             if(path.Length<=3)return false;
@@ -105,6 +145,8 @@ sealed class DiskScan(bool demo)
                         }
                         lock(sync){
                             if(token.IsCancellationRequested)return;
+                            if(!tree.TryGetValue(folder.PathName,out var current) || current!=folder)break;
+                            if(removed.Contains(entry.FullName))continue;
                             if(entry is DirectoryInfo){
                                 var child=new Branch(entry.FullName,folder);
                                 if(tree.TryAdd(entry.FullName,child)){
@@ -149,8 +191,11 @@ sealed class DiskScan(bool demo)
             running.Set();
         }
     }
+    public object Progress(){
+        lock(sync)return new{root,state,used=capacity-free,scanned=tree[root].Files,size=tree[root].Bytes};
+    }
     public object Summary(){
-        lock(sync)return new{root,state,skipped,scanned=tree[root].Files,size=tree[root].Bytes,
+        lock(sync)return new{root,state,skipped,used=capacity-free,scanned=tree[root].Files,size=tree[root].Bytes,
             old=oldFiles.UnorderedItems.Select(x=>x.Element).OrderByDescending(x=>x.Size).ToArray()};
     }
     public object Report(string[] paths,string? scanning,bool paused){

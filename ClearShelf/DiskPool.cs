@@ -61,5 +61,9 @@ sealed class DiskPool(bool demo)
     public object Report(string[] paths){
         lock(sync)return active.Report(paths,scans.FirstOrDefault(x=>x.Value==worker).Key,paused);
     }
+    public void Update(string path,bool created=false){
+        lock(sync)if(scans.TryGetValue(Path.GetPathRoot(path)??"",out var scan))scan.Update(path,created);
+    }
+    public object Progress(){lock(sync)return scans.Values.Select(scan=>scan.Progress()).ToArray();}
     public object Summary(){lock(sync)return scans.Values.Select(scan=>scan.Summary()).ToArray();}
 }

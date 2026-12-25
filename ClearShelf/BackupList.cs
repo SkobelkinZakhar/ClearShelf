@@ -61,7 +61,7 @@ sealed class BackupList(bool demo,bool temp=false)
         return result.OrderByDescending(c=>c.Created).ToList();
     }
 
-    public int Recycle(string[] keys,Func<CopyInfo[],bool> confirm)
+    public int Recycle(string[] keys,Func<CopyInfo[],bool> confirm,Action<string>? moved=null)
     {
         var chosen=Read().Where(c=>keys.Contains(c.Key)).ToArray();
         if(chosen.Length!=keys.Length||keys.Length==0||!confirm(chosen))return 0;
@@ -70,6 +70,7 @@ sealed class BackupList(bool demo,bool temp=false)
         {
             if(demo)samples.Remove(c);
             else FileSystem.DeleteFile(temp?c.File:Path.Combine(Root,c.File),UIOption.OnlyErrorDialogs,RecycleOption.SendToRecycleBin,UICancelOption.ThrowException);
+            if(!demo)moved?.Invoke(temp?c.File:Path.Combine(Root,c.File));
             count++;
         }
         return count;

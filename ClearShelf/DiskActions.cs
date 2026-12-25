@@ -6,6 +6,8 @@ static class DiskActions
 {
     static bool Allowed(string path)
     {
+        if(path.Split('\\').Any(part=>part.Equals("$Recycle.Bin",StringComparison.OrdinalIgnoreCase) ||
+            part.Equals("Recycler",StringComparison.OrdinalIgnoreCase)))return false;
         if(!Catalog.Local(path) || Path.GetFullPath(path)!=path || path.Length<=3)return false;
         string[] blocked=[Environment.SystemDirectory,Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
@@ -25,6 +27,10 @@ static class DiskActions
             if(paths.Length>400)return "За один раз можно выбрать до 400 объектов.";
             if(paths.Length==0 || paths.Any(path=>!pool.Contains(path)))return "Обновите анализ диска.";
             var first=paths[0];
+            if(request.Action=="open" && Directory.Exists(first)){
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),$"\"{first}\""){UseShellExecute=false});
+                return "Папка открыта";
+            }
             if(request.Action=="show"){
                 Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"..","explorer.exe"),$"/select,\"{first}\""){UseShellExecute=false});
                 return "Открыто в Проводнике";
@@ -37,6 +43,7 @@ static class DiskActions
                 var target=Path.Combine(first,name);
                 if(Path.Exists(target))return "Имя уже занято.";
                 Directory.CreateDirectory(target);
+                pool.Update(target,true);
                 return "Папка создана";
             }
             if(request.Action!="trash")return "Неизвестная операция";
@@ -48,6 +55,7 @@ static class DiskActions
                 if(!Allowed(path)||!pool.Contains(path))break;
                 if(Directory.Exists(path))FileSystem.DeleteDirectory(path,UIOption.OnlyErrorDialogs,RecycleOption.SendToRecycleBin,UICancelOption.ThrowException);
                 else FileSystem.DeleteFile(path,UIOption.OnlyErrorDialogs,RecycleOption.SendToRecycleBin,UICancelOption.ThrowException);
+                pool.Update(path);
                 count++;
             }
             return "В корзине · "+count;
