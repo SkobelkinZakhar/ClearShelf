@@ -21,3 +21,46 @@ jobs:
       - run: npm run build
       - run: msbuild ClearShelf.csproj /restore /p:Configuration=Release
       - run: dotnet bin/Release/net8.0-windows10.0.18362.0/ClearShelf.dll --self-test
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: ClearShelf-win-x64
+          path: ClearShelf/bin/Release/net8.0-windows10.0.18362.0/
+          if-no-files-found: error
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClearShelf-win-x64
+          path: package
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd package
+          zip -qr ../ClearShelf-win-x64.zip .
+          cd ..
+          if ! gh release view v0.22.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.22.0 ClearShelf-win-x64.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.22" --notes "Windows x64. Распакуйте ZIP целиком. Требуются .NET Desktop Runtime 8 и ASP.NET Core Runtime 8. Browser.exe открывает вкладку и работает в трее. Для демонстрации запустите Demo.cmd."
+          fi
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
