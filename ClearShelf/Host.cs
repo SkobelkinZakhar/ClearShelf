@@ -45,7 +45,7 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.25.0";
+        Text = "ClearShelf 0.26.0";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -59,7 +59,7 @@ sealed class Host : Form
             if(browserOpened && e.CloseReason==CloseReason.UserClosing && Controls.OfType<WebView2>().FirstOrDefault() is {} view){
                 e.Cancel=true;
                 browserOpened=false;
-                BeginInvoke(new Action(()=>{Controls.Remove(view);view.Dispose();Browser(false);}));
+                BeginInvoke(new Action(()=>{if(smoke){Controls.Remove(view);view.Dispose();}Browser(false);}));
             }
         };
         WebApplication? bridge=null;
@@ -70,14 +70,11 @@ sealed class Host : Form
                 await server.StartAsync();
                 origin = server.Urls.Single();
                 if(manage && computer is not Demo)bridge=await SiteBridge.Start(
-                    ()=>BeginInvoke(new Action(()=>{browserOpened=true;Open();})),
-                    ()=>(bool)Invoke(new Func<bool>(()=>MessageBox.Show("Разрешить skobelkinzakhar.github.io просматривать список программ, версии, издателей, даты и размеры в течение 15 минут? Подтверждайте только после нажатия «Подключить» на сайте.", "ClearShelf · Доступ сайта", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)==DialogResult.Yes)),
-                    ()=>{
-                        var apps=Catalog.Read(out int errors);
-                        return new {errors,rows=apps.Select(p=>new{p.Name,p.Publisher,p.Version,p.Scope,p.KB,p.Date,group=p.Inspect(computer).Group}).ToArray()};
-                    });
+                    ()=>BeginInvoke(new Action(BringBack)),
+                    ()=>Approve("Подключить сайт?", "https://skobelkinzakhar.github.io/ClearShelf/\r\n\r\nНа 15 минут откроется доступ к программам, путям файлов, размерам папок и истории. Удаление требует отдельного подтверждения в Windows. Если вы не открывали сайт, отмените запрос.","Подключить"),
+                    c=>Api(c,true));
                 disk.Start(disk.SystemDrive);
-                if (browser) { Browser(); return; }
+                if (browser && (!manage || computer is Demo)) { Browser(); return; }
                 var view = new WebView2 {Dock=DockStyle.Fill,CreationProperties=new CoreWebView2CreationProperties {
                     UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf",!manage && pc is not Demo?"ViewReadOnly":"View") }};
                 Controls.Add(view);
@@ -86,6 +83,7 @@ sealed class Host : Form
                 view.CoreWebView2.NavigationStarting += (_,e)=>e.Cancel=!e.Uri.StartsWith(origin+"/",StringComparison.Ordinal);
                 view.CoreWebView2.NewWindowRequested += (_,e)=>e.Handled=true;
                 view.Source = new Uri(Link);
+                if(browser){browserOpened=true;Browser();}
                 if(smoke)
                 {
                     Environment.ExitCode=41;
@@ -105,6 +103,10 @@ sealed class Host : Form
                         await view.ExecuteScriptAsync("document.querySelectorAll('.fileTree .branch')[1].click()");
                         await Task.Delay(250);
                         if(await view.ExecuteScriptAsync("!!document.querySelector('.fileTree .leaf')")!="true")break;
+                        if(Environment.GetEnvironmentVariable("CS_SCREENSHOT")=="1"){
+                            using var screen=File.Create(Path.Combine(AppContext.BaseDirectory,"disk.png"));
+                            await view.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png,screen);
+                        }
                         foreach(var driveIndex in new[]{0,1}){
                             await view.ExecuteScriptAsync($"document.querySelectorAll('.platforms button')[{driveIndex}].click()");
                             await Task.Delay(300);
@@ -287,8 +289,19 @@ sealed class Host : Form
         finally {await server.StopAsync();}
     }
 
+    bool Approve(string title,string text,string label){
+        if(InvokeRequired)return (bool)Invoke(new Func<bool>(()=>Approve(title,text,label)));
+        return Consent.Ask(title,text,label,prefs.Theme,Icon);
+    }
+    void BringBack(){
+        if(!Visible){
+            if(!Controls.OfType<WebView2>().Any())return;
+            ShowInTaskbar=true;Opacity=1;Show();browserOpened=true;
+        }
+        WindowState=FormWindowState.Normal;Show();TopMost=true;Activate();TopMost=false;
+    }
     void Open(){
-        try{Process.Start(new ProcessStartInfo(Link){UseShellExecute=true});}
+        try{Process.Start(new ProcessStartInfo(manage && computer is not Demo ? "https://skobelkinzakhar.github.io/ClearShelf/#connect" : Link){UseShellExecute=true});}
         catch(System.ComponentModel.Win32Exception){ MessageBox.Show(this,"Браузер не открылся. Проверьте браузер по умолчанию или скопируйте ссылку через значок в трее."); }
     }
     NotifyIcon? tray;
@@ -299,16 +312,17 @@ sealed class Host : Form
     {
         ShowInTaskbar=false;
         Hide();
+        if(tray!=null){tray.Visible=true;if(launch)Open();return;}
         trayMenu=new ContextMenuStrip();
         trayMenu.Items.Add("Открыть ClearShelf в браузере",null,(_,_)=>Open());
-        trayMenu.Items.Add("Скопировать личную ссылку",null,(_,_)=>{
-            try{Clipboard.SetText(Link);}
+        trayMenu.Items.Add("Скопировать ссылку",null,(_,_)=>{
+            try{Clipboard.SetText(manage?"https://skobelkinzakhar.github.io/ClearShelf/":Link);}
             catch(System.Runtime.InteropServices.ExternalException){tray?.ShowBalloonTip(2500,"ClearShelf","Буфер занят. Попробуйте ещё раз.",ToolTipIcon.Warning);}
         });
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Завершить работу",null,(_,_)=>{
             if(running)tray?.ShowBalloonTip(2500,"ClearShelf","Дождитесь завершения операции.",ToolTipIcon.Info);
-            else Close();
+            else {browserOpened=false;Close();}
         });
         tray=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="ClearShelf · локальный помощник",ContextMenuStrip=trayMenu,Visible=true};
         tray.DoubleClick+=(_,_)=>Open();
@@ -339,6 +353,13 @@ sealed class Host : Form
         }
         if (r.Method!="POST" || r.Headers.Origin!=origin || r.Headers.Authorization!="Bearer "+token)
         {res.StatusCode=403;return;}
+        await Api(c,false);
+    }
+
+    async Task Api(HttpContext c,bool remote){
+        var r=c.Request;
+        var res=c.Response;
+        var path=r.Path.Value??"";
         if(path=="/reveal"){
             await res.WriteAsJsonAsync(disk.Reveal(r.Query["file"].ToString()));
             return;
@@ -346,7 +367,7 @@ sealed class Host : Form
         if(path=="/bin-info"){
             var info=new BinInfo{Length=System.Runtime.InteropServices.Marshal.SizeOf<BinInfo>()};
             bool ok=computer is Demo || SHQueryRecycleBinW(null,ref info)==0;
-            await res.WriteAsJsonAsync(new{ok,count=info.Count,size=info.Size,admin=manage && computer is not Demo});
+            await res.WriteAsJsonAsync(new{ok,count=info.Count,size=info.Size,admin=!remote && manage && computer is not Demo});
             return;
         }
         if(path is "/bin-open" or "/admin-view"){
@@ -458,6 +479,9 @@ sealed class Host : Form
                 if(action?.Action=="trash" && r.Query["reviewed"]!="1"){res.StatusCode=412;return;}
                 if(action?.Paths==null || action.Paths.Any(string.IsNullOrWhiteSpace)){res.StatusCode=400;return;}
                 running=true;
+                if(remote && !Approve("Операция с файлами",action.Action switch{
+                    "trash"=>"Перенести в корзину", "mkdir"=>"Создать папку "+action.Name, _=>"Открыть в Проводнике"
+                }+"\r\n\r\n"+string.Join("\r\n",action.Paths),"Продолжить")){await res.WriteAsJsonAsync("Отменено");return;}
                 var result=computer is Demo?"Имитация выполнена":(string)Invoke(new Func<string>(()=>DiskActions.Run(disk,action)));
                 await res.WriteAsJsonAsync(result);
             }
@@ -476,7 +500,7 @@ sealed class Host : Form
                 if(c.Request.ContentLength is not (>0 and <=32000)){res.StatusCode=400;return;}
                 var keys=await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body);
                 running=true;
-                var count=(int)Invoke(new Func<int>(()=>files.Recycle(keys??[],_=>true,file=>disk.Update(file))));
+                var count=(int)Invoke(new Func<int>(()=>files.Recycle(keys??[],chosen=>!remote||Approve("Перенести в корзину?",string.Join("\r\n",chosen.Select(x=>x.File)),"В корзину"),file=>disk.Update(file))));
                 if(count>0)journal.Add(temp?"Временные файлы":"Копии","В корзину · "+count);
                 await res.WriteAsJsonAsync(count);
             }
@@ -541,6 +565,7 @@ sealed class Host : Form
                 var keys=await System.Text.Json.JsonSerializer.DeserializeAsync<string[]>(r.Body);
                 if(keys==null||keys.Length is <1 or >400||keys.Any(k=>k==null||!inventory.ContainsKey(k)))
                 {res.StatusCode=400;return;}
+                if(remote&&!Approve("Очистить записи реестра?",string.Join("\r\n",keys.Select(k=>inventory[k].Name+" · "+inventory[k].Id)),"Очистить")){await res.WriteAsJsonAsync(keys.Select(_=>"Отменено").ToArray());return;}
                 var results=await Cleanup.Batch(keys.Select(k=>inventory[k]).ToArray(),computer);
                 for(int i=0;i<results.Length;i++)journal.Add("Реестр · "+inventory[keys[i]].Name,results[i]);
                 await res.WriteAsJsonAsync(results);
@@ -549,6 +574,7 @@ sealed class Host : Form
             else if(path=="/run" && (manage || computer is Demo) && inventory.TryGetValue(r.Query["key"].ToString(),out var p))
             {
                 running=true;
+                if(remote&&!Approve("Удалить программу?",p.Name+" · "+p.Version+"\r\n"+p.Publisher+"\r\n\r\n"+(p.IsStore?p.Id:p.Command)+"\r\n\r\nДеинсталлятор может удалить данные программы.","Удалить")){await res.WriteAsJsonAsync("Отменено");return;}
                 bool launched=false;
                 if(computer is not Demo)prefs=Preferences.Load();
                 bool reviewed=r.Query["reviewed"]=="1";
@@ -566,6 +592,9 @@ sealed class Host : Form
         finally {running=false;gate.Release();if(changing)changes.Release();}
     }
 }
+
+
+
 
 
 

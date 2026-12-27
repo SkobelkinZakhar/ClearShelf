@@ -209,3 +209,18 @@ aside strong>img{background:white;border-radius:9px;padding:3px;margin-right:8px
 .connection a{color:var(--green);font-weight:600}
 .folderApp{flex:1;width:100%;border:0;min-height:320px}
 aside strong>img{background:transparent;padding:0}
+.welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;gap:14px;overflow:auto;padding:16px;background:transparent}
+.connectCard{width:min(560px,100%);margin:auto;padding:30px;text-align:center;background:#138b8110;border-radius:20px}
+.connectCard h2{justify-content:center;font-size:22px;margin:12px 0}
+.connectCard p{line-height:1.55;color:var(--muted);max-width:435px;margin:0 auto 20px}
+.connectCard>div,.connected{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.connectCard a,.fullPanel a{color:var(--green);font-weight:600}
+.connectCard>a{display:inline-block;margin-top:20px;font-size:12px}
+.connectCard a.launch{background:#087868;color:white;text-decoration:none;padding:11px 15px;border-radius:10px}
+.connected{justify-content:flex-end;margin-bottom:8px;gap:6px}
+.connected span{margin-right:auto;font-size:13px;color:var(--green);font-weight:600}
+.connected button{padding:6px 10px;font-size:12px}
+.welcome:has(iframe){justify-content:start}
+.welcome .folderApp{min-height:320px;width:100%;color-scheme:inherit}
+[data-theme=dark] .welcome{background:transparent;color-scheme:dark}
+[data-theme=dark] .connected span,[data-theme=dark] .connectCard a:not(.launch){color:#60d9c4}
