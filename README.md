@@ -1,4 +1,4 @@
-# ClearShelf
+# <img src="site/logo.svg" width="36" alt=""> ClearShelf
 
 Бесплатный менеджер программ и дискового пространства для Windows 10 и 11. Без рекламы и регистрации. Интерфейс на русском языке работает в окне приложения и в браузере.
 
@@ -57,5 +57,6 @@ Set-Location bin\Release\net8.0-windows10.0.18362.0
 ## Лицензии
 
 Собственный код ClearShelf распространяется по [MIT](ClearShelf/LICENSE). Для разбора записей реестра используется UninstallTools из [Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller). В исходной библиотеке открыт метод чтения отдельной записи. Сохранены [Apache 2.0](Licence.txt), [NOTICE](NOTICE) и [лицензия React](ClearShelf/React-LICENSE.txt).
+
 
 
