@@ -4,7 +4,7 @@ using System.Net.NetworkInformation;
 static class Maintenance
 {
     static readonly Dictionary<string,string> Links=new(){
-        ["startup"]="ms-settings:startupapps",["security"]="windowsdefender:",
+        ["security"]="windowsdefender:",
         ["network"]="ms-settings:network-status",["update"]="ms-settings:windowsupdate",
         ["store"]="ms-windows-store://downloadsandupdates",["disk"]="ms-settings:storagesense",
         ["privacy"]="ms-settings:privacy",["apps"]="ms-settings:appsfeatures"

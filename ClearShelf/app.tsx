@@ -18,7 +18,7 @@ async function request(path:string,signal?:AbortSignal,body?:string){
  if(!res.ok) throw Error(res.status===409?"Операция уже выполняется":"Сеанс изменился. Откройте ClearShelf заново.")
  return res.json()
 }
-const pages=["Программы","Игры","Компоненты","Очистка","История","Настройки","Резервные копии","Место на диске","Автозагрузка","Состояние"]
+const pages=["Программы","Игры","Компоненты","Очистка","История","Настройки","Резервные копии","Место на диске","Состояние"]
 const groups=["apps","games","system","leftovers"]
 const paths=[
  "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -344,36 +344,6 @@ function Review({mode,records,registry}:{mode:Data["mode"],records:number,regist
  {group&&<FileReview {...group} mode={mode} close={()=>show(undefined)} done={s=>{show(undefined);tell(s);scan()}}/>}
  </article>
 }
-type StartItem={key:string,name:string,source:string,command:string,editable:boolean,delayed:boolean}
-function Startup({mode}:{mode:Data["mode"]}){
- const [rows,set]=useState<StartItem[]>([]),[keys,choose]=useState<string[]>([])
- const [busy,lock]=useState(false),[asking,ask]=useState(false),[note,tell]=useState(""),[tab,filter]=useState(0)
- const [query,search]=useState(""),[desc,flip]=useState(false)
- const visible=rows.filter(r=>(tab===0?r.editable&&!r.delayed:tab===1?r.delayed:true)&&(r.name+" "+r.command).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>(desc?-1:1)*a.name.localeCompare(b.name,"ru"))
- const picked=visible.filter(r=>keys.includes(r.key))
- async function load(){
-  lock(true);choose([])
-  try{set(await request("startup"))}catch{tell("Не удалось прочитать автозагрузку")}finally{lock(false)}
- }
- useEffect(()=>{load()},[])
- async function apply(){
-  ask(false);lock(true)
-  try{tell(await request("startup-change?reviewed=1&restore="+Number(tab===1),undefined,JSON.stringify(keys)))}
-  catch{tell("Не удалось изменить запуск")}
-  await load()
- }
- return <><div className="platforms">{["Доступные","С задержкой","Все источники"].map((n,i)=><button key={i} disabled={busy} className={tab===i?"active":""} onClick={()=>{choose([]);filter(i)}}>{n}</button>)}</div>
- <div className="actionLine"><input className="fileSearch" placeholder="Найти программу" value={query} onChange={e=>{search(e.target.value);choose([])}}/><button disabled={busy} onClick={load}>Обновить</button>
- <button disabled={mode==="demo"} onClick={()=>request("settings-link?id=startup")}>Автозагрузка Windows ↗</button></div>
- {busy&&<progress/>}<p role="status">{note}</p>
- <article className="startList"><table className="reviewTable"><thead><tr><th>{tab!==2&&<SelectBox count={keys.length} total={visible.length} change={on=>choose(on?visible.slice(0,50).map(r=>r.key):[])}/>}</th><th><button onClick={()=>flip(!desc)}>Программа {desc?"↓":"↑"}</button></th><th>Источник</th><th>Задержка</th></tr></thead>
- <tbody>{visible.map(r=><tr key={r.key} className={keys.includes(r.key)?"picked":""} onContextMenu={e=>context(e,{"Копировать название":()=>navigator.clipboard.writeText(r.name)})}><td>{tab!==2&&<input type="checkbox" aria-label={r.name} disabled={busy||keys.length>=50&&!keys.includes(r.key)} checked={keys.includes(r.key)} onChange={e=>choose(e.target.checked?[...keys,r.key]:keys.filter(k=>k!==r.key))}/>}</td><td><b>{r.name}</b><small>{r.command}</small></td><td>{r.source}</td><td>{r.delayed?"5 мин":r.editable?"Нет":"Просмотр"}</td></tr>)}</tbody></table>
- {!busy&&!visible.length&&<p>Нет подходящих записей</p>}</article>
- {tab!==2&&<footer>Выбрано {picked.length} · до 50 за раз<button className="active" disabled={busy||!picked.length||mode==="preview"} onClick={()=>ask(true)}>{tab?"Вернуть обычный запуск":"Отложить на 5 минут"}</button></footer>}
- {asking&&<Modal title={tab?"Вернуть запуск при входе?":"Отложить запуск на 5 минут?"} cancel={()=>ask(false)} accept={apply} label={mode==="demo"?"Имитировать":"Применить"}>
- <p>{tab?"Записи вернутся в реестр текущего пользователя.":"ClearShelf перенесёт эти записи из реестра в планировщик заданий. Изменения вступят в силу при следующем входе. Отменить можно во вкладке «С задержкой»."}</p>
- {picked.map(r=><p key={r.key}><b>{r.name}</b><small>{r.command}</small></p>)}</Modal>}</>
-}
 function Health({mode}:{mode:Data["mode"]}){
  const demo=mode==="demo"
  const [checking,check]=useState(false),[updates,result]=useState("")
@@ -591,16 +561,16 @@ function App(){
   }catch(e){fail(String(e))}finally{operation("");wait(false)}
  }
  if(!token)return <main><h1>ClearShelf</h1>Откройте приложение и выберите «В браузере».</main>
- const subtitle=["Установленные приложения без системных компонентов","Игра определяется по записи Windows, команде удаления и папке установки","Удаление общих библиотек может нарушить работу других программ. Защищённые записи заблокированы.",smart?"Выберите категорию, чтобы проверить файлы перед очисткой":temp?"Выбранные файлы будут перенесены в корзину":"Перед очисткой записи реестра создаётся копия .reg",mode==="demo"?"Журнал демонстрации хранится до закрытия приложения":"Последние 500 действий хранятся на этом компьютере",mode==="demo"?"Демонстрация · изменения только до закрытия окна":"Общие для приложения и браузера на этом компьютере","Копии записей Windows, созданные перед очисткой ClearShelf","Объём папок и файлов","Задержка доступна для подходящих записей реестра текущего пользователя","Оборудование, безопасность и обновления"][page]
+ const subtitle=["Установленные приложения без системных компонентов","Игра определяется по записи Windows, команде удаления и папке установки","Удаление общих библиотек может нарушить работу других программ. Защищённые записи заблокированы.",smart?"Выберите категорию, чтобы проверить файлы перед очисткой":temp?"Выбранные файлы будут перенесены в корзину":"Перед очисткой записи реестра создаётся копия .reg",mode==="demo"?"Журнал демонстрации хранится до закрытия приложения":"Последние 500 действий хранятся на этом компьютере",mode==="demo"?"Демонстрация · изменения только до закрытия окна":"Общие для приложения и браузера на этом компьютере","Копии записей Windows, созданные перед очисткой ClearShelf","Объём папок и файлов","Оборудование, безопасность и обновления"][page]
  const icon=(a:Row)=>prefs.icons&&icons[a.key]?<img width="34" height="34" src={icons[a.key]!} alt=""/>:<i className={"c"+a.name.charCodeAt(0)%5}>{a.name[0]}</i>
  const loaded=Object.keys(icons).length
  if(offline)return <div className="offline"><h1>ClearShelf</h1><h2>Подключение прервано</h2><p>{offline}</p><p>Если удаление уже началось, проверьте результат перед повтором. Команды автоматически не повторяются.</p><button className="active" onClick={()=>location.reload()}>Подключиться снова</button></div>
  return <div className={prefs.compact?"shell compact":"shell"}>
  <Menu/><aside><strong><i><Glyph n={7}/></i>ClearShelf</strong>
  <h4>Библиотека</h4>
- {[0,1,2,3,4,6,7,8,9].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?4:i===9?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
+ {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.20 · BCU</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.21</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  <ScanStatus/>
@@ -608,7 +578,7 @@ function App(){
  active?<div className="scan" role="status"><progress/> Ожидание · {active}</div>:null}
  {error&&<p role="alert">{error}</p>}
  {page===3&&<div className="platforms">{["Быстрая","Полная","Остатки программ"].map((n,i)=><button key={n} disabled={busy} className={(smart?1:temp?0:2)===i?"active":""} onClick={()=>{select([]);filter(0);setSmart(i===1);setTemp(i!==2)}}>{n}</button>)}</div>} {page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
- {page===8?<Startup mode={mode}/>:page===9?<Health mode={mode}/>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
+ {page===8?<Health mode={mode}/>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
  <h2>Оформление</h2>
  <div className="themes">{["system","light","dark"].map((theme,i)=><button key={theme} disabled={saving} aria-pressed={prefs.theme===theme} onClick={()=>save({...prefs,theme})}><span className={"swatch "+theme}/>{["По системе","Светлая","Тёмная"][i]}{prefs.theme===theme?" ✓":""}</button>)}</div>
  <label><input id="compact" type="checkbox" disabled={saving} checked={prefs.compact} onChange={e=>save({...prefs,compact:e.target.checked})}/>Компактные строки списка</label>

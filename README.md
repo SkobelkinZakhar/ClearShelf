@@ -1,78 +1,70 @@
 # ClearShelf
 
-Бесплатный деинсталлятор для Windows с локальным интерфейсом для рабочего стола и браузера. Проект основан на Bulk Crap Uninstaller. Исходная история и лицензии сохранены.
+Бесплатный менеджер программ и дискового пространства для Windows 10 и 11. Без рекламы и регистрации. Интерфейс на русском языке работает в окне приложения и в браузере.
 
-[Запуск, сборка и ограничения](ClearShelf/README.md) · [Исходники ClearShelf](ClearShelf/) · [Тестовые приложения](sample-apps/) · [Лицензия BCU](Licence.txt)
+[Быстрый старт](#быстрый-старт) · [Руководство](ClearShelf/README.md) · [Сообщить об ошибке](https://github.com/SkobelkinZakhar/ClearShelf/issues)
 
-Для демонстрации запустите `ClearShelf.exe --demo`. В этом режиме действия выполняются на макетах.
+![Список программ ClearShelf в демонстрационном режиме](doc/clearshelf/preview.png)
 
-## Исходная документация Bulk Crap Uninstaller
+## Что умеет ClearShelf
 
-[![Donate](https://img.shields.io/badge/donate-paypal-brightgreen.svg)](http://klocmansoftware.weebly.com/donate.html)
-[![GitHub release](https://img.shields.io/github/release/klocman/Bulk-Crap-Uninstaller.svg)](https://github.com/Klocman/Bulk-Crap-Uninstaller/releases)
-[![license](https://img.shields.io/github/license/klocman/Bulk-Crap-Uninstaller.svg)](https://github.com/Klocman/Bulk-Crap-Uninstaller/blob/master/Licence.txt)
+| Раздел | Возможности |
+| --- | --- |
+| Программы и игры | Поиск, сортировка, фильтры по размеру и дате. Удаление выбранных программ через их деинсталляторы. Поддержка пакетов Microsoft Store и Xbox. |
+| Место на диске | Фоновый обход дисков, дерево папок, размеры и доля каждой подпапки. Результаты сохраняются при переключении дисков в пределах сеанса. |
+| Быстрая очистка | Временные файлы и кэш DirectX старше недели. Список можно проверить перед переносом в корзину. |
+| Полная очистка | Отчёты об ошибках, ярлыки без программы, история недавних документов и остатки программ. Крупные файлы выбираются только вручную. |
+| Состояние | Сведения о памяти, дисках, сети и брандмауэре. По запросу можно проверить обновления через WinGet без установки. |
 
-### [:warning: Looking for maintainers :warning:](https://github.com/Klocman/Bulk-Crap-Uninstaller/discussions/289)
+## Быстрый старт
 
-# Bulk Crap Uninstaller
-Bulk Crap Uninstaller (or BCUninstaller) is a free (as in speech) program uninstaller. It excels at removing large amounts of applications with minimal user input. It can clean up leftovers, detect orphaned applications, run uninstallers according to premade lists, and much more! Even though BCU was made with IT pros in mind, it can be used by anyone with a basic understanding of how applications are installed/uninstalled in Windows.
+Проект в разработке. Если у вас только исходники, сначала [соберите приложение](#сборка-из-исходников). Для запуска нужны Windows x64, .NET Desktop Runtime 8 и ASP.NET Core Runtime 8. Для встроенного окна используется WebView2.
 
-BCU is fully compatible with Windows Store Apps, Steam, Windows Features and has special support for many uninstalling systems (NSIS, InnoSetup, Msiexec, and many other). Check below for a full list of functions.
+Откройте PowerShell в папке сборки. Начните со знакомства с интерфейсом на вымышленных данных.
 
-Bulk Crap Uninstaller is licensed under Apache 2.0 open source license, and can be used in both private and commercial settings for free and with no obligations, as long as no conditions of the license are broken.
+~~~powershell
+.\ClearShelf.exe --demo
+~~~
 
-[Visit the official homepage](https://www.bcuninstaller.com/) to see the full list of quirks and features!
+| Команда | Режим |
+| --- | --- |
+| `.\ClearShelf.exe --preview` | Анализ компьютера без удаления |
+| `.\ClearShelf.exe` | Обычный запуск с возможностью удаления |
+| `.\Browser.exe` | Тот же интерфейс в браузере |
+| `.\ClearShelf.exe --demo --browser` | Демонстрация в браузере |
 
-[Read the online documentation](https://htmlpreview.github.io/?https://github.com/Klocman/Bulk-Crap-Uninstaller/blob/master/doc/BCU_manual.html) if you have any questions or issues (the help file included with all releases). If you didn't find an answer to your question, feel free to [open a new issue](https://github.com/Klocman/Bulk-Crap-Uninstaller/issues/new).
+### Как работает браузерная версия
 
-## Download
-You can get the latest version from the releases page. Alternatively you can download it from one of these hosts:
-- [Download from dAppCDN](https://dappcdn.com/download/utilities/bulk-crap-uninstaller)
-- [Download from SourceForge](https://sourceforge.net/projects/bulk-crap-uninstaller/)
-- [Download from FossHub](https://www.fosshub.com/Bulk-Crap-Uninstaller.html)
+Помощник на компьютере открывает локальную страницу на случайном порту 127.0.0.1. Кнопка «В браузере» подключает вкладку к текущему сеансу. Не передавайте ссылку другим людям, она содержит ключ доступа. После закрытия помощника старый адрес перестаёт работать. Для нового подключения снова запустите Browser.exe.
 
-#### What are the different variants?
-- Setup - Installs BCU as a normal application. If your system is missing the required .NET runtime, it is automatically installed as well.
-- Portable - Self-contained version that does not require the .NET runtime to run. It includes a runtime which is why the file size is so large.
-- net - Stand-alone portable version that requires the .NET runtime to be installed. Much smaller file size than the full Portable version.
+## Перед очисткой
 
-#### Nightly builds
-If you want to get the latest features and fixes as soon as they are available, you can download a nightly build from the [actions page](https://github.com/Klocman/Bulk-Crap-Uninstaller/actions/workflows/ci.yaml).
+Штатный деинсталлятор может удалить настройки и пользовательские данные. Проверяйте путь запуска. Перед очисткой подходящей записи Windows ClearShelf сохраняет её копию в формате REG. Копия восстанавливает только запись реестра. Дата изменения файла не говорит о том, когда его в последний раз открывали.
 
-## System requirements
-#### BCUninstaller v6
-- Earliest supported OS: Windows 10 (may work on Windows 7)
-- Requirements: .NET 8 desktop runtime (not needed for portable)
+![Проверка остатков на демонстрационных данных](doc/clearshelf/cleanup.png)
 
-To get this version download the latest release from the links below.
+<details>
+<summary>Настройки и тёмная тема</summary>
 
-_*Note: Since none of the supported systems have x86 versions, v6 releases no longer include an x86 build. If you need one you can still compile it yourself, or you can use the AnyCPU build instead._
+![Предпросмотр таблицы в настройках](doc/clearshelf/settings.png)
 
-#### BCUninstaller v5
-- Earliest supported OS: Windows 7 SP1 with all Platform Updates (KB2670838, KB2533623, etc.)
-- Requirements: .NET 6 desktop runtime (not needed for portable)
+</details>
 
-If you get a DLL error on startup then try running Windows Update. If you get a framework error, install .NET6 either manually or through Windows Update.
+## Сборка из исходников
 
-To get this version download the [latest available 5.x release](https://github.com/Klocman/Bulk-Crap-Uninstaller/releases/tag/v5.9).
+Понадобятся Git, Node.js 22 с npm, .NET SDK 8 и Visual Studio 2022 с MSBuild и компонентами разработки классических приложений .NET. Выполните в PowerShell.
 
-_*Note: The Portable version does not require the .NET6 runtime to be installed, since it is included (that's why the portable version is so large)._
+~~~powershell
+git clone https://github.com/SkobelkinZakhar/ClearShelf.git
+Set-Location ClearShelf\ClearShelf
+npm ci --ignore-scripts
+.\Build.ps1
+Set-Location bin\Release\net8.0-windows10.0.18362.0
+.\ClearShelf.exe --demo
+~~~
 
-#### BCUninstaller v1 - v4
-- Earliest supported OS: Windows XP (XP support may be dodgy in later releases)
-- Requirements: .Net Framework 4.5 (some versions can run on .Net Framework 3.5 with reduced functionality)
+Для проверки на макетах из этой же папки выполните `dotnet ClearShelf.dll --self-test` и `dotnet ClearShelf.dll --ui-test`. Успешные проверки возвращают код 0.
 
-Make sure you have .Net Framework 4.5 installed with all available updates for your system (it is not installed on XP by default).
+## Лицензии
 
-To get this version compile the [legacy 4.x branch](https://github.com/Klocman/Bulk-Crap-Uninstaller/tree/legacy-4.x) or download the [latest available 4.x release](https://github.com/Klocman/Bulk-Crap-Uninstaller/releases/tag/v4.16).
-
-## How can I help?
-Please check the [contribution](CONTRIBUTING.md) notes!
-
-## Compiling
-Development is done on Visual Studio 2022. The solution should just load and build without doing anything extra, provided necessary VS features are installed.
-The installer is compiled with InnoSetup v6.4. To make a release you have to first run the `publish.bat` script.
-
-## Screenshots
-![preview](../gh-pages/assets/1.png)
-![preview](../gh-pages/assets/4.png)
+Собственный код ClearShelf распространяется по [MIT](ClearShelf/LICENSE). Для разбора записей реестра используется UninstallTools из [Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller). В исходной библиотеке открыт метод чтения отдельной записи. Сохранены [Apache 2.0](Licence.txt), [NOTICE](NOTICE) и [лицензия React](ClearShelf/React-LICENSE.txt).
