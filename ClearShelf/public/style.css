@@ -203,3 +203,4 @@ aside>div>button{min-height:34px}
 .updatesBody .reviewTable td{width:24%;white-space:normal;overflow-wrap:anywhere}
 .updatesBody .reviewTable td:first-child{width:52%}
 .updatesBody .reviewTable td:last-child{color:var(--green)}
+aside strong>img{background:white;border-radius:9px;padding:3px;margin-right:8px}

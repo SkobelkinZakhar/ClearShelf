@@ -66,8 +66,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view v0.23.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v0.23.0 package/windows/ClearShelf.exe package/*/*.tar.gz -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.23" --notes "Windows x64 · ClearShelf.exe. macOS и Linux · распакуйте архив своей архитектуры и запустите ClearShelf. На этих системах доступны просмотр и анализ папок. Сборки не подписаны."
+          if ! gh release view v0.23.1 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.23.1 package/windows/ClearShelf.exe package/*/*.tar.gz -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.23.1" --notes "Windows x64 · ClearShelf.exe. macOS и Linux · распакуйте архив своей архитектуры и запустите ClearShelf. На этих системах доступны просмотр и анализ папок. Сборки не подписаны."
           fi
   pages:
     needs: release
