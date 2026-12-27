@@ -197,3 +197,9 @@ main .tableTitle .sortLabel{font-size:12px}
 .reviewScroll{margin:14px 0 18px}
 .fullPanel .shade>div{padding:24px}
 aside>div>button{min-height:34px}
+.shade>div:has(.updatesView){width:min(980px,94vw);max-width:94vw;text-align:left}
+.updatesBody{overflow:auto;max-height:53vh;margin:12px 0}
+.updatesBody pre{white-space:pre;line-height:1.75;font-size:13px}
+.updatesBody .reviewTable td{width:24%;white-space:normal;overflow-wrap:anywhere}
+.updatesBody .reviewTable td:first-child{width:52%}
+.updatesBody .reviewTable td:last-child{color:var(--green)}
