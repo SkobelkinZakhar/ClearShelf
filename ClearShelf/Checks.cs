@@ -2,6 +2,8 @@ static class Checks
 {
     public static int Run()
     {
+        if(!Task.Run(SiteBridge.Test).GetAwaiter().GetResult())return 103;
+        _=new UninstallTools.Factory.RegistryFactory(Array.Empty<Guid>());
         var disk=new DiskScan(true);
         disk.Start(disk.SystemDrive,()=>{});
         disk.Update(@"C:\Games\Empty",true);
@@ -132,6 +134,7 @@ static class Checks
         return pc.Calls==2 && pc.Items.Count==2 ? 0 : 24;
     }
 }
+
 
 
 
