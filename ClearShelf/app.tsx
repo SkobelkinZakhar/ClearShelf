@@ -581,11 +581,11 @@ function App(){
  const loaded=Object.keys(icons).length
  if(offline)return <div className="offline"><h1>ClearShelf</h1><h2>Подключение прервано</h2><p>{offline}</p><p>Если удаление уже началось, проверьте результат перед повтором. Команды автоматически не повторяются.</p><button className="active" onClick={()=>location.reload()}>Подключиться снова</button></div>
  return <div className={prefs.compact?"shell compact":"shell"}>
- <Menu/><aside><strong><i><Glyph n={7}/></i>ClearShelf</strong>
+ <Menu/><aside><strong><img width="30" height="30" src="/logo.svg" alt=""/>ClearShelf</strong>
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.22</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.23</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  <ScanStatus/>
@@ -594,6 +594,7 @@ function App(){
  {error&&<p role="alert">{error}</p>}
  {page===3&&<div className="platforms">{["Быстрая","Полная","Остатки программ"].map((n,i)=><button key={n} disabled={busy} className={(smart?1:temp?0:2)===i?"active":""} onClick={()=>{select([]);filter(0);setSmart(i===1);setTemp(i!==2)}}>{n}</button>)}</div>} {page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
  {page===8?<Health mode={mode}/>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
+ {mode==="manage"&&<button onClick={async e=>{const b=e.currentTarget;b.textContent=await request("protocol")?"Запуск с сайта разрешён":"Не удалось зарегистрировать ссылку"}}>Разрешить запуск с сайта · добавить ссылку clearshelf:// в Windows</button>}
  <h2>Оформление</h2>
  <div className="themes">{["system","light","dark"].map((theme,i)=><button key={theme} disabled={saving} aria-pressed={prefs.theme===theme} onClick={()=>save({...prefs,theme})}><span className={"swatch "+theme}/>{["По системе","Светлая","Тёмная"][i]}{prefs.theme===theme?" ✓":""}</button>)}</div>
  <label><input id="compact" type="checkbox" disabled={saving} checked={prefs.compact} onChange={e=>save({...prefs,compact:e.target.checked})}/>Компактные строки списка</label>
@@ -654,6 +655,8 @@ function App(){
  </main></div>
 }
 createRoot(document.getElementById("root")!).render(<App/>)
+
+
 
 
 
