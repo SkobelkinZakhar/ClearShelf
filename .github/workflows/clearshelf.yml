@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: windows-2022
     defaults:
       run:
         working-directory: ClearShelf
@@ -21,14 +21,40 @@ jobs:
       - run: npm run build
       - run: msbuild ClearShelf.csproj /restore /p:Configuration=Release
       - run: dotnet bin/Release/net8.0-windows10.0.18362.0/ClearShelf.dll --self-test
+      - run: msbuild ClearShelf.csproj /restore /t:Publish /p:Configuration=Release /p:RuntimeIdentifier=win-x64 /p:SelfContained=true /p:PublishSingleFile=true /p:IncludeAllContentForSelfExtract=true
+      - shell: pwsh
+        run: |
+          $exe = Get-Item bin/Release/net*/win-x64/publish/ClearShelf.exe
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode) { throw "EXE test failed" }
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main'
         with:
-          name: ClearShelf-win-x64
-          path: ClearShelf/bin/Release/net8.0-windows10.0.18362.0/
+          name: windows
+          path: ClearShelf/bin/Release/net*/win-x64/publish/ClearShelf.exe
           if-no-files-found: error
+  portable:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+          - { os: macos-15, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet publish Portable/Portable.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o package
+      - run: ./package/ClearShelf --self-test
+      - run: tar -czf ClearShelf-${{ matrix.rid }}.tar.gz -C package ClearShelf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: '*.tar.gz'
   release:
-    needs: test
+    needs: [test, portable]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -36,16 +62,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ClearShelf-win-x64
           path: package
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd package
-          zip -qr ../ClearShelf-win-x64.zip .
-          cd ..
-          if ! gh release view v0.22.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v0.22.0 ClearShelf-win-x64.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.22" --notes "Windows x64. Распакуйте ZIP целиком. Требуются .NET Desktop Runtime 8 и ASP.NET Core Runtime 8. Browser.exe открывает вкладку и работает в трее. Для демонстрации запустите Demo.cmd."
+          if ! gh release view v0.23.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.23.0 package/windows/ClearShelf.exe package/*/*.tar.gz -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.23" --notes "Windows x64 · ClearShelf.exe. macOS и Linux · распакуйте архив своей архитектуры и запустите ClearShelf. На этих системах доступны просмотр и анализ папок. Сборки не подписаны."
           fi
   pages:
     needs: release
@@ -64,3 +86,4 @@ jobs:
         with:
           path: site
       - uses: actions/deploy-pages@v4
+

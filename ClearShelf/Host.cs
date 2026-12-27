@@ -44,7 +44,8 @@ sealed class Host : Form
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.22";
+        Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        Text = "ClearShelf 0.23";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -61,12 +62,14 @@ sealed class Host : Form
                 BeginInvoke(new Action(()=>{Controls.Remove(view);view.Dispose();Browser(false);}));
             }
         };
-        FormClosed += (_,_)=>{tray?.Dispose();trayMenu?.Dispose();disk.Stop();server.Lifetime.StopApplication();};
+        WebApplication? bridge=null;
+        FormClosed += (_,_)=>{bridge?.Lifetime.StopApplication();tray?.Dispose();trayMenu?.Dispose();disk.Stop();server.Lifetime.StopApplication();};
         Shown += async (_,_)=>{
             try
             {
                 await server.StartAsync();
                 origin = server.Urls.Single();
+                if(manage && computer is not Demo)bridge=await SiteBridge.Start(()=>BeginInvoke(new Action(()=>{browserOpened=true;Open();})));
                 disk.Start(disk.SystemDrive);
                 if (browser) { Browser(); return; }
                 var view = new WebView2 {Dock=DockStyle.Fill,CreationProperties=new CoreWebView2CreationProperties {
@@ -321,9 +324,9 @@ sealed class Host : Form
         if ("http://"+r.Host.Value!=origin) {res.StatusCode=403;return;}
         string path=r.Path.Value??"";
         if(r.Method=="GET" && path=="/favicon.ico"){res.StatusCode=204;return;}
-        if (r.Method=="GET" && path is "/" or "/app.js" or "/style.css")
+        if (r.Method=="GET" && path is "/" or "/app.js" or "/style.css" or "/logo.svg")
         {
-            res.ContentType=path switch { "/" => "text/html; charset=utf-8", "/app.js"=>"text/javascript", _=>"text/css" };
+            res.ContentType=path switch { "/logo.svg"=>"image/svg+xml","/" => "text/html; charset=utf-8", "/app.js"=>"text/javascript", _=>"text/css" };
             using var stream=typeof(Host).Assembly.GetManifestResourceStream("ClearShelf.public."+(path=="/"?"index.html":path[1..]))!;
             await stream.CopyToAsync(res.Body);
             return;
@@ -346,7 +349,7 @@ sealed class Host : Form
                 if(computer is not Demo && (manage || path=="/bin-open")){
                     var start=path=="/bin-open"
                         ?new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"shell:RecycleBinFolder")
-                        :new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"ClearShelf.exe"),"--preview"){Verb="runas"};
+                        :new ProcessStartInfo(Environment.ProcessPath!,"--preview"){Verb="runas"};
                     start.UseShellExecute=true;
                     Process.Start(start);
                     launched=true;
@@ -432,6 +435,7 @@ sealed class Host : Form
             await res.WriteAsJsonAsync(computer is Demo?"Aurora Studio    4.2 → 4.3":await Maintenance.Updates());
             return;
         }
+        if(path=="/protocol"){await res.WriteAsJsonAsync(manage && computer is not Demo && SiteBridge.Register());return;}
         if(path=="/status"){await res.WriteAsJsonAsync(Maintenance.Status(computer is Demo));return;}
         if(path=="/settings-link"){await res.WriteAsJsonAsync(computer is not Demo && Maintenance.Open(r.Query["id"].ToString()));return;}
         bool changing=path is "/disk-action" or "/run" or "/clean" or "/recycle" or "/trash" or "/full-trash";
@@ -556,6 +560,9 @@ sealed class Host : Form
         finally {running=false;gate.Release();if(changing)changes.Release();}
     }
 }
+
+
+
 
 
 

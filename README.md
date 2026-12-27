@@ -2,7 +2,7 @@
 
 Бесплатный менеджер программ и дискового пространства для Windows 10 и 11. Без рекламы и регистрации. Интерфейс на русском языке работает в окне приложения и в браузере.
 
-[Скачать для Windows](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-win-x64.zip) · [Сайт](https://skobelkinzakhar.github.io/ClearShelf/) · [Руководство](ClearShelf/README.md) · [Сообщить об ошибке](https://github.com/SkobelkinZakhar/ClearShelf/issues)
+[Скачать для Windows](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe) · [Сайт](https://skobelkinzakhar.github.io/ClearShelf/) · [Руководство](ClearShelf/README.md) · [Сообщить об ошибке](https://github.com/SkobelkinZakhar/ClearShelf/issues)
 
 ![Список программ ClearShelf в демонстрационном режиме](doc/clearshelf/preview.png)
 
@@ -15,6 +15,12 @@
 | Быстрая очистка | Временные файлы и кэш DirectX старше недели. Список можно проверить перед переносом в корзину. |
 | Полная очистка | Отчёты об ошибках, ярлыки без программы, история недавних документов и остатки программ. Крупные файлы выбираются только вручную. |
 | Состояние | Сведения о памяти, дисках, сети и брандмауэре. По запросу можно проверить обновления через WinGet без установки. |
+
+## Подключение с сайта
+
+На [сайте](https://skobelkinzakhar.github.io/ClearShelf/) можно разобрать выбранную папку без установки. Для доступа к программам запустите автономный ClearShelf.exe. В настройках можно зарегистрировать ссылку clearshelf:// для запуска из браузера. Проверка соединения использует порт 48763 на 127.0.0.1. Сайт получает только статус и может попросить помощник открыть локальную вкладку. Браузер может запросить разрешение на доступ к локальной сети.
+
+На macOS и Linux доступны отдельные экспериментальные сборки для x64 и ARM64. Распакуйте архив и запустите ./ClearShelf. В браузере доступны приложения и ярлыки из стандартных каталогов и анализ выбранной папки. Удаление приложений доступно только в Windows.
 
 ## Как работает браузерная версия
 
@@ -51,4 +57,5 @@ Set-Location bin\Release\net8.0-windows10.0.18362.0
 ## Лицензии
 
 Собственный код ClearShelf распространяется по [MIT](ClearShelf/LICENSE). Для разбора записей реестра используется UninstallTools из [Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller). В исходной библиотеке открыт метод чтения отдельной записи. Сохранены [Apache 2.0](Licence.txt), [NOTICE](NOTICE) и [лицензия React](ClearShelf/React-LICENSE.txt).
+
 
