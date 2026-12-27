@@ -2,7 +2,7 @@
 
 Бесплатный менеджер программ и дискового пространства для Windows 10 и 11. Без рекламы и регистрации. Интерфейс на русском языке работает в окне приложения и в браузере.
 
-[Скачать для Windows](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe) · [Сайт](https://skobelkinzakhar.github.io/ClearShelf/) · [Руководство](ClearShelf/README.md) · [Сообщить об ошибке](https://github.com/SkobelkinZakhar/ClearShelf/issues)
+[Открыть приложение](https://skobelkinzakhar.github.io/ClearShelf/) · [Выбрать версию](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest) · [Скачать для Windows](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe) · [Руководство](ClearShelf/README.md) · [Сообщить об ошибке](https://github.com/SkobelkinZakhar/ClearShelf/issues)
 
 ![Список программ ClearShelf в демонстрационном режиме](doc/clearshelf/preview.png)
 
@@ -16,7 +16,13 @@
 | Полная очистка | Отчёты об ошибках, ярлыки без программы, история недавних документов и остатки программ. Крупные файлы выбираются только вручную. |
 | Состояние | Сведения о памяти, дисках, сети и брандмауэре. По запросу можно проверить обновления через WinGet без установки. |
 
-## Подключение с сайта
+## ClearShelf Lite
+
+[Откройте веб-приложение](https://skobelkinzakhar.github.io/ClearShelf/). Запустите ClearShelf-Lite.exe и нажмите «Подключить Lite». На macOS и Linux запустите ./clearshelf-helper из распакованного архива в терминале. После подтверждения список программ доступен на сайте 15 минут через 127.0.0.1:48764. Не подтверждайте неожиданные запросы. Для выхода закройте помощник через трей Windows или прервите процесс в терминале. Подробности и имена сборок приведены в [описании выпуска](RELEASE.md).
+
+Сборка Lite из исходников — cargo build --release --manifest-path helper/Cargo.toml. Проверка — cargo test --manifest-path helper/Cargo.toml.
+
+## Подключение полной версии с сайта
 
 На [сайте](https://skobelkinzakhar.github.io/ClearShelf/) можно разобрать выбранную папку без установки. Для доступа к программам запустите автономный ClearShelf.exe. В настройках можно зарегистрировать ссылку clearshelf:// для запуска из браузера. Проверка соединения использует порт 48763 на 127.0.0.1. Сайт получает только статус и может попросить помощник открыть локальную вкладку. Браузер может запросить разрешение на доступ к локальной сети.
 
@@ -57,6 +63,7 @@ Set-Location bin\Release\net8.0-windows10.0.18362.0
 ## Лицензии
 
 Собственный код ClearShelf распространяется по [MIT](ClearShelf/LICENSE). Для разбора записей реестра используется UninstallTools из [Bulk Crap Uninstaller](https://github.com/Klocman/Bulk-Crap-Uninstaller). В исходной библиотеке открыт метод чтения отдельной записи. Сохранены [Apache 2.0](Licence.txt), [NOTICE](NOTICE) и [лицензия React](ClearShelf/React-LICENSE.txt).
+
 
 
 

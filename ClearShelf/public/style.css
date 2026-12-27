@@ -204,3 +204,8 @@ aside>div>button{min-height:34px}
 .updatesBody .reviewTable td:first-child{width:52%}
 .updatesBody .reviewTable td:last-child{color:var(--green)}
 aside strong>img{background:white;border-radius:9px;padding:3px;margin-right:8px}
+.connection{padding:12px 16px;background:#128d8414;border-radius:12px;font-size:13px;margin:6px 0 12px}
+.connection>div{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:8px}
+.connection a{color:var(--green);font-weight:600}
+.folderApp{flex:1;width:100%;border:0;min-height:320px}
+aside strong>img{background:transparent;padding:0}
