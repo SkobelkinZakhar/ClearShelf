@@ -30,7 +30,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: ClearShelf/bin/Release/net*/win-x64/publish/ClearShelf.exe
+          path: ClearShelf/bin/Release/net8.0-windows10.0.18362.0/win-x64/publish/ClearShelf.exe
           if-no-files-found: error
   portable:
     strategy:
@@ -38,8 +38,6 @@ jobs:
         include:
           - { os: ubuntu-latest, rid: linux-x64 }
           - { os: ubuntu-24.04-arm, rid: linux-arm64 }
-          - { os: macos-15, rid: osx-arm64 }
-          - { os: macos-15-intel, rid: osx-x64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -61,8 +59,6 @@ jobs:
           - { os: windows-2022, rid: win-x64 }
           - { os: ubuntu-latest, rid: linux-x64 }
           - { os: ubuntu-24.04-arm, rid: linux-arm64 }
-          - { os: macos-15, rid: osx-arm64 }
-          - { os: macos-15-intel, rid: osx-x64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -97,11 +93,52 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd package
+          ls -lh
           test -s ClearShelf.exe
           test -s ClearShelf-Lite.exe
-          sha256sum *.exe *.tar.gz > SHA256SUMS.txt
+          sha256sum *.exe *linux*.tar.gz > SHA256SUMS.txt
           if ! gh release view v0.24.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v0.24.0 *.exe *.tar.gz SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.24 · Веб-приложение и Lite" --notes-file ../RELEASE.md --latest
+            gh release create v0.24.0 *.exe *linux*.tar.gz SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.24 · Веб-приложение и Lite" --notes-file ../RELEASE.md --latest
+          fi
+  mac:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-15, rid: osx-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: |
+          cargo test --manifest-path helper/Cargo.toml
+          cargo build --manifest-path helper/Cargo.toml --release
+          dotnet publish Portable/Portable.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o package
+          ./package/ClearShelf --self-test
+          tar czf ClearShelf-${{ matrix.rid }}.tar.gz -C package ClearShelf
+          tar czf ClearShelf-Lite-${{ matrix.rid }}.tar.gz -C helper/target/release clearshelf-helper
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.rid }}
+          path: '*.tar.gz'
+  attach-mac:
+    needs: [mac, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh release view v0.24.0 -R "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA" ]; then
+            sha256sum *.tar.gz > SHA256SUMS-macOS.txt
+            gh release upload v0.24.0 -R "$GITHUB_REPOSITORY" *.tar.gz SHA256SUMS-macOS.txt
           fi
   pages:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -128,5 +165,7 @@ jobs:
         with:
           path: site
       - uses: actions/deploy-pages@v4
+
+
 
 
