@@ -2,7 +2,8 @@
 <PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>ClearShelf</AssemblyName></PropertyGroup>
 <ItemGroup>
 <Compile Include="../ClearShelf/SiteBridge.cs" Link="SiteBridge.cs"/>
-<EmbeddedResource Include="../site/index.html" LogicalName="index.html"/>
+<EmbeddedResource Include="index.html" LogicalName="index.html"/>
 <EmbeddedResource Include="../site/logo.svg" LogicalName="logo.svg"/>
 </ItemGroup>
 </Project>
+

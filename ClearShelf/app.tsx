@@ -3,7 +3,8 @@ import {createRoot} from "react-dom/client"
 
 type Row={reviewCommand?:string,folderDate?:string,category?:string,platform?:string,everyone?:boolean,force?:boolean,after?:boolean,measure?:boolean,measured?:boolean,clean?:boolean,key:string,name:string,publisher:string,size:string,kb:number,date:string,version:string,scope:string,kind:string,available:boolean,group:string,route:string,issue:string,explanation:string}
 type Data={mode:"demo"|"preview"|"manage",rows:Row[],errors:number}
-const token=location.hash.slice(1)||sessionStorage.getItem("session")
+const web=location.hostname!=="127.0.0.1"
+const token=web?null:location.hash.slice(1)||sessionStorage.getItem("session")
 if(token){sessionStorage.setItem("session",token);history.replaceState(null,"","/")}
 let lost=""
 function disconnect(reason:string):never{
@@ -11,6 +12,7 @@ function disconnect(reason:string):never{
  throw Error(lost)
 }
 async function request(path:string,signal?:AbortSignal,body?:string){
+ if(web)return webRequest(path)
  if(lost)throw Error(lost)
  const res=await fetch("/"+path,{method:"POST",signal,body,headers:{Authorization:"Bearer "+token}}).catch(e=>{if(signal?.aborted)throw e;return disconnect("Нет связи с локальным помощником. Если он закрыт, запустите Browser.exe и используйте новую вкладку.")})
  if(res.status===403)disconnect("Сеанс больше не действует. Откройте новую вкладку через окно ClearShelf.")
@@ -377,8 +379,63 @@ function Health({mode}:{mode:Data["mode"]}){
  {updates&&<UpdateResults output={updates} close={()=>result("")}/>}
  {Object.entries({disk:"Хранилище",network:"Сеть · скорость подключения",security:"Безопасность Windows",privacy:"Конфиденциальность",store:"Обновления Microsoft Store",update:"Центр обновления Windows"}).map(([id,title])=><SectionRow key={id} title={title} description={data[id]||"Открыть системные настройки"} end="Windows ↗" disabled={demo} click={async()=>{if(!await request("settings-link?id="+id))tell("Раздел Windows недоступен")}}/>)}</article>
 }
+const lite="http://127.0.0.1:48764/",full="http://127.0.0.1:48763/"
+const release="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/"
+let access="",catalog:Row[]=[]
+async function webRequest(path:string){
+ const [route,query]=path.split("?")
+ if(route==="prefs"){
+  const prefs={...defaults,...JSON.parse(localStorage.getItem("cs-prefs")||"{}")}
+  if(query){new URLSearchParams(query).forEach((v,k)=>{if(Object.hasOwnProperty.call(defaults,k))prefs[k]=k==="theme"?v:v==="true"});localStorage.setItem("cs-prefs",JSON.stringify(prefs))}
+  return prefs
+ }
+ if(route==="list"){
+  if(access){
+   const response=await fetch(lite+"list",{method:"POST",headers:{Authorization:"Bearer "+access},credentials:"omit"})
+   if(!response.ok){access="";throw Error("Подключите помощник заново")}
+   const data=await response.json()
+   catalog=data.rows.map((r:any,i:number)=>({...r,key:String(i),publisher:r.publisher||"",version:r.version||"",scope:r.scope||"",kind:"Lite",size:r.kb?bytes(r.kb):"—",kb:r.kb||0,date:(r.date||"").replace(/^(\d{4})(\d\d)(\d\d)$/,"$1-$2-$3"),available:false,route:"Просмотр",issue:"Управление доступно в полной версии Windows",explanation:"Данные локального помощника"}))
+   return {mode:"preview",rows:catalog,errors:data.errors}
+  }
+  return {mode:"preview",rows:[],errors:0}
+ }
+ if(route==="details")return {folder:"",folders:[],registry:"",backup:""}
+ if(route==="progress")return {visited:0,found:0,checkedFiles:0,stage:"Чтение программ"}
+ if(route==="icons")return {}
+ throw Error("Доступно в настольном приложении")
+}
+function Connection({reload}:{reload:()=>Promise<Data|undefined>}){
+ const [state,set]=useState("Проверка соединения…"),[ready,readySet]=useState(false),[desk,deskSet]=useState(false)
+ const [pending,lock]=useState(false)
+ const windows=/Win/.test(navigator.platform)
+ const download=windows?"ClearShelf-Lite.exe":/Mac/.test(navigator.platform)?"ClearShelf-Lite-osx-arm64.tar.gz":"ClearShelf-Lite-linux-x64.tar.gz"
+ async function probe(){
+  const check=async(base:string)=>{try{return (await (await fetch(base+"status",{signal:AbortSignal.timeout(2200),credentials:"omit"})).text()).startsWith("ClearShelf")}catch{return false}}
+  const [l,d]=await Promise.all([check(lite),check(full)])
+  readySet(l);deskSet(d)
+  if(!access)set(l?"Помощник найден · подтвердите просмотр списка на компьютере":d?"Полная версия запущена":"Запустите помощник и разрешите браузеру доступ к локальной сети")
+ }
+ useEffect(()=>{probe();window.addEventListener("focus",probe);return ()=>window.removeEventListener("focus",probe)},[])
+ async function connect(){
+  lock(true);set("Подтвердите доступ в Windows или терминале помощника")
+  try{
+   const r=await fetch(lite+"connect",{method:"POST",headers:{"X-ClearShelf":"1"},credentials:"omit"})
+   if(!r.ok)throw Error()
+   access=await r.text()
+   if(!await reload())throw Error()
+   set("Подключено · только просмотр · 15 минут")
+  }catch{set("Доступ не получен. Проверьте помощник.")}finally{lock(false)}
+ }
+ return <div className="connection"><b>{state}</b><div>
+ {ready&&<button className="active" disabled={pending} onClick={connect}>Подключить Lite</button>}
+ {desk&&<button onClick={()=>fetch(full+"open",{method:"POST",headers:{"X-ClearShelf":"1"}}).catch(probe)}>Открыть полную версию ↗</button>}
+ {!ready&&<a href={release+download}>Скачать Lite</a>}
+ {windows&&!desk&&<a href="clearshelf://open">Запустить полную версию</a>}
+ <button disabled={pending} onClick={probe}>Проверить</button>
+ <a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Все системы ↗</a></div></div>
+}
 function App(){
- const [offline,setOffline]=useState(token?"":"Откройте ClearShelf через Browser.exe.")
+ const [offline,setOffline]=useState(web||token?"":"Откройте ClearShelf через Browser.exe.")
  useEffect(()=>{const stop=()=>setOffline(lost);window.addEventListener("disconnected",stop);return ()=>window.removeEventListener("disconnected",stop)},[])
  const [prefs,apply]=useState(defaults)
  const [skip,remember]=useState(false)
@@ -395,7 +452,7 @@ function App(){
  }
  useEffect(()=>{
   let live=true
-  function sync(){if(token)request("prefs").then(p=>{if(live)apply(p)}).catch(()=>{})}
+  function sync(){if(web||token)request("prefs").then(p=>{if(live)apply(p)}).catch(()=>{})}
   sync();window.addEventListener("focus",sync)
   return ()=>{live=false;window.removeEventListener("focus",sync)}
  },[])
@@ -499,9 +556,9 @@ function App(){
  const cleanup=page===3
  const actionable=(page<=2||cleanup)&&mode!=="preview"
  const can=(a:Row)=>cleanup?!!a.clean:a.available
- const labels=cleanup?["Все","Можно очистить","Только просмотр","После удаления"]:[page<2?"Доступные":"Все","Недавние","Крупные",...(page<2?["Недоступно","Все"]:[]),...(page===0?["Microsoft Store"]:[])]
+ const labels=cleanup?["Все","Можно очистить","Только просмотр","После удаления"]:[page<2&&!web?"Доступные":"Все","Недавние","Крупные",...(page<2&&!web?["Недоступно","Все"]:[]),...(page===0&&!web?["Microsoft Store"]:[])]
  const visible=section.filter(a=>(a.name+" "+a.publisher).replace(/\s+/g," ").toLowerCase().includes(query.trim().replace(/\s+/g," ").toLowerCase())&&
- (cleanup?[true,!!a.clean,!a.clean,!!a.after]:[page===2||a.available||page===1&&store(a),a.date>=cutoff,a.kb>=limit*1024,!a.available,true,store(a)])[tab])
+ (cleanup?[true,!!a.clean,!a.clean,!!a.after]:[web||page===2||a.available||page===1&&store(a),a.date>=cutoff,a.kb>=limit*1024,!a.available,true,store(a)])[tab])
  .sort((a,b)=>{
    if(sort==="name"&&!descending){const first=Number(b.name.startsWith("000 ClearShelf Test "))-Number(a.name.startsWith("000 ClearShelf Test "));if(first)return first}
    const compare=sort==="size"?a.kb-b.kb:sort==="version"?a.version.localeCompare(b.version,"ru",{numeric:true}):
@@ -575,25 +632,25 @@ function App(){
    }
   }catch(e){fail(String(e))}finally{operation("");wait(false)}
  }
- if(!token)return <main><h1>ClearShelf</h1>Откройте приложение и выберите «В браузере».</main>
+ if(!web&&!token)return <main><h1>ClearShelf</h1>Откройте приложение и выберите «В браузере».</main>
  const subtitle=["Установленные приложения без системных компонентов","Игра определяется по записи Windows, команде удаления и папке установки","Удаление общих библиотек может нарушить работу других программ. Защищённые записи заблокированы.",smart?"Выберите категорию, чтобы проверить файлы перед очисткой":temp?"Выбранные файлы будут перенесены в корзину":"Перед очисткой записи реестра создаётся копия .reg",mode==="demo"?"Журнал демонстрации хранится до закрытия приложения":"Последние 500 действий хранятся на этом компьютере",mode==="demo"?"Демонстрация · изменения только до закрытия окна":"Общие для приложения и браузера на этом компьютере","Копии записей Windows, созданные перед очисткой ClearShelf","Объём папок и файлов","Оборудование, безопасность и обновления"][page]
  const icon=(a:Row)=>prefs.icons&&icons[a.key]?<img width="34" height="34" src={icons[a.key]!} alt=""/>:<i className={"c"+a.name.charCodeAt(0)%5}>{a.name[0]}</i>
  const loaded=Object.keys(icons).length
  if(offline)return <div className="offline"><h1>ClearShelf</h1><h2>Подключение прервано</h2><p>{offline}</p><p>Если удаление уже началось, проверьте результат перед повтором. Команды автоматически не повторяются.</p><button className="active" onClick={()=>location.reload()}>Подключиться снова</button></div>
  return <div className={prefs.compact?"shell compact":"shell"}>
- <Menu/><aside><strong><img width="30" height="30" src="/logo.svg" alt=""/>ClearShelf</strong>
+ <Menu/><aside><strong><img width="30" height="30" src="./logo.svg" alt=""/>ClearShelf</strong>
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.23.1</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.24</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
- <ScanStatus/>
+ {web?<Connection reload={reload}/>:<ScanStatus/>}
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" из "+count.found:"проверено "+count.visited+" · найдено "+count.found}</div>:
  active?<div className="scan" role="status"><progress/> Ожидание · {active}</div>:null}
  {error&&<p role="alert">{error}</p>}
  {page===3&&<div className="platforms">{["Быстрая","Полная","Остатки программ"].map((n,i)=><button key={n} disabled={busy} className={(smart?1:temp?0:2)===i?"active":""} onClick={()=>{select([]);filter(0);setSmart(i===1);setTemp(i!==2)}}>{n}</button>)}</div>} {page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
- {page===8?<Health mode={mode}/>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
+ {web&&page===7?<iframe title="Анализ папки" className="folderApp" src="./files.html"/>:web&&[3,4,6,8].includes(page)?<article className="fullPanel"><h2>Полная версия ClearShelf</h2><p>Этот раздел работает локально в Windows. Для удаления и очистки требуется подтверждение на компьютере.</p><a href={release+"ClearShelf.exe"}>Скачать ClearShelf для Windows</a></article>:page===8?<Health mode={mode}/>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
  {mode==="manage"&&<button onClick={async e=>{const b=e.currentTarget;b.textContent=await request("protocol")?"Запуск с сайта разрешён":"Не удалось зарегистрировать ссылку"}}>Разрешить запуск с сайта · добавить ссылку clearshelf:// в Windows</button>}
  <h2>Оформление</h2>
  <div className="themes">{["system","light","dark"].map((theme,i)=><button key={theme} disabled={saving} aria-pressed={prefs.theme===theme} onClick={()=>save({...prefs,theme})}><span className={"swatch "+theme}/>{["По системе","Светлая","Тёмная"][i]}{prefs.theme===theme?" ✓":""}</button>)}</div>
@@ -639,7 +696,7 @@ function App(){
  {info?.diagnostic&&!detail.available&&<p>{info.diagnostic}</p>}
  {info?<dl>{[["Размер",(()=>{const row=rows.find(a=>a.key===detail.key);return row?.kb&&!cleanup?bytes(row.kb)+(row.measured?" · по файлам":" · оценка Windows"):""})()],["Резервные копии",detail.clean&&mode!=="demo"?info.backup:""],["Папка установки",info.folder],["Файл удаления",info.file],["Запись",info.registry],["Найденные папки",info.folders.join("\n")||"Нет совпадений"]].map(([n,v])=>v?<div key={n}><dt>{n}</dt><dd>{v}</dd></div>:null)}</dl>:<p>{notice||"Проверка папок…"}</p>}
   {detail.group==="leftovers"&&<p>{detail.clean?"Можно убрать запись из списка Windows. Файлы останутся на месте.":"Только просмотр. Для этой записи нельзя подтвердить безопасную очистку."}</p>}
- {!detail.available&&page<2&&mode!=="demo"&&<><button disabled={notice==="Поиск…"} onClick={()=>{note("Поиск…");request("settings?key="+detail.key).then(note).catch(e=>note(e.message))}}>Найти в Windows ↗</button><small role="status">{notice}</small></>}</>:<>
+ {!web&&!detail.available&&page<2&&mode!=="demo"&&<><button disabled={notice==="Поиск…"} onClick={()=>{note("Поиск…");request("settings?key="+detail.key).then(note).catch(e=>note(e.message))}}>Найти в Windows ↗</button><small role="status">{notice}</small></>}</>:<>
  <p>{mode==="demo"?"Имитация без изменений на компьютере.":"Деинсталляторы могут удалить настройки и данные программ."}</p>
  {chosen.map(a=><div className="check" key={a.key}>{icon(a)}<div><b>{a.name}</b><small>{a.version} · {a.publisher||a.scope}</small>{a.group==="system"&&<strong>Общая библиотека. Другие программы могут перестать запускаться. Проверьте зависимости перед удалением.</strong>}{store(a)&&<strong>Удалить из текущего профиля. Данные приложения могут быть потеряны.</strong>}{a.everyone&&<strong>Для всех пользователей компьютера</strong>}{a.reviewCommand&&<><strong>Проверьте команду мастера издателя перед запуском</strong><small>{a.reviewCommand}</small></>}{a.force&&<strong>Принудительное удаление</strong>}</div></div>)}
  {!cleanup&&<label className="remember"><input type="checkbox" checked={automatic} onChange={e=>auto(e.target.checked)}/>Проверить и очистить оставшуюся запись Windows с резервной копией</label>}
@@ -655,6 +712,7 @@ function App(){
  </main></div>
 }
 createRoot(document.getElementById("root")!).render(<App/>)
+
 
 
 

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClearShelf · Мой компьютер</title><link rel="icon" href="logo.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#142942;font:15px/1.5 system-ui;display:flex;min-height:100vh}aside{width:230px;background:#10243e;color:white;padding:28px 16px;flex-shrink:0}strong{font-size:23px;display:flex;align-items:center;gap:12px;margin:0 10px 38px}img{background:white;border-radius:12px;padding:4px}button,a.pick{background:#007d72;color:white;border:0;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;display:inline-block;padding:11px 16px;text-decoration:none}button:hover,a:hover{filter:brightness(1.13)}aside button,aside a{display:block;color:#cad9ef;background:none;width:100%;text-align:left;padding:13px 15px;text-decoration:none}aside button.on{background:#204463;color:#74efdc}main{padding:36px 5%;width:100%;min-width:0}section,header{max-width:1080px;margin:auto}header,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}h1{font-size:30px;letter-spacing:-1px;margin:0}h2{font-size:20px;margin-top:0}p,small{color:#546982}#status{padding:7px 12px;border-radius:20px;background:#dceeea;color:#10675d}.card,details{margin-top:22px;border-radius:16px;background:white;padding:24px;box-shadow:0 3px 14px #18305409}.lite{color:#13526d;background:#ecf3fa}a{color:#006d65}input{font:inherit;padding:12px;width:100%;border:1px solid #d5dfec;border-radius:8px}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:12px;border-bottom:1px solid #e6edf5;overflow-wrap:anywhere}td:last-child{text-align:right}summary{cursor:pointer;font-weight:600}progress{accent-color:#008578}#links a{margin:6px 16px 6px 0;display:inline-block}[hidden]{display:none!important}@media(max-width:740px){body{display:block}aside{width:100%;padding:12px}strong{margin:6px}aside button,aside a{display:inline-block;width:auto;padding:8px;font-size:13px}main{padding:20px 12px}.card{padding:16px}}
+</style>
+<aside><strong><img src="logo.svg" width="38" alt="">ClearShelf</strong><button id="programs" class="on">Программы</button><button id="disk">Место на диске</button><a href="https://github.com/SkobelkinZakhar/ClearShelf">GitHub ↗</a></aside>
+<main><header><h1 id="title">Программы</h1><span id="status">Поиск помощника…</span></header>
+<section id="apps"><div class="card" id="connect"><h2 id="heading">Подключение к компьютеру</h2><p id="message">Проверяем, запущен ли ClearShelf на этом устройстве.</p>
+<div class="bar"><div><button id="open" hidden>Открыть приложение ↗</button> <a class="pick" id="start" href="clearshelf://open" hidden>Запустить ClearShelf</a> <button class="lite" id="retry">Проверить ещё раз</button></div><a id="download" class="pick">Скачать</a></div>
+<details><summary>Все системы и инструкции</summary><div id="links"></div>
+<p>Windows · запустите EXE. Для следующего запуска по ссылке разрешите запуск с сайта в настройках ClearShelf. При переносе EXE повторите настройку.</p>
+<p>macOS и Linux · распакуйте архив и запустите ClearShelf вручную. Доступны список приложений и анализ папки. Сборки не подписаны.</p></details></div>
+<div class="card" id="catalog" hidden><div class="bar"><h2>Приложения и ярлыки</h2><button id="exit">Завершить работу</button></div><input id="filter" placeholder="Поиск по названию"><table><tbody id="rows"></tbody></table></div>
+<div class="card"><h2>Попробуйте без установки</h2><p>Посмотрите, какие файлы занимают больше всего места. Содержимое папки остаётся на устройстве.</p><button class="lite" id="try">Анализ папки →</button></div></section>
+<section id="files" hidden><div class="card"><div class="bar"><h2 id="total">Анализ папки</h2><button id="choose">Выбрать папку</button></div><input type="file" id="folder" webkitdirectory multiple hidden>
+<p>Браузер запросит доступ к выбранной папке. Для расчёта используются только пути и размеры файлов. Ничего не отправляется и не удаляется.</p>
+<div class="bar"><button class="lite" id="up" disabled>↑ Выше</button><b id="path"></b></div><table><thead><tr><th>Название</th><th>Доля</th><th>Размер</th></tr></thead><tbody id="tree"></tbody></table><button id="more" hidden>Показать ещё</button></div></section></main>
+<script>
+const $=id=>document.getElementById(id),local=location.hostname==="127.0.0.1",win=/Win/.test(navigator.platform),mac=/Mac/.test(navigator.platform)
+const base="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/"
+const builds={"Windows x64":"ClearShelf.exe","macOS Apple Silicon":"ClearShelf-osx-arm64.tar.gz","macOS Intel":"ClearShelf-osx-x64.tar.gz","Linux x64":"ClearShelf-linux-x64.tar.gz","Linux ARM64":"ClearShelf-linux-arm64.tar.gz"}
+for(const [label,file] of Object.entries(builds)){const a=document.createElement("a");a.href=base+file;a.textContent=label;$("links").append(a)}
+const platform=win?"Windows x64":mac?"macOS Apple Silicon":"Linux x64"
+$("download").href=base+builds[platform];$("download").textContent="↓ Скачать · "+platform
+function tab(files){$("apps").hidden=files;$("files").hidden=!files;$("title").textContent=files?"Место на диске":"Программы";$("programs").className=files?"":"on";$("disk").className=files?"on":""}
+$("try").onclick=$("disk").onclick=()=>tab(true);$("programs").onclick=()=>tab(false)
+function line(id,values){const row=$(id).insertRow();for(const v of values){const td=row.insertCell();if(v instanceof Node)td.append(v);else td.textContent=v}}
+const endpoint="http://127.0.0.1:48763/"
+async function probe(){
+ let ok=false
+ try{const r=await fetch(endpoint+"status",{signal:AbortSignal.timeout(3000),cache:"no-store",credentials:"omit"});ok=r.ok&&await r.text()==="ClearShelf"}catch{}
+ $("status").textContent=ok?"● На связи":"Нет соединения";$("open").hidden=!ok;$("start").hidden=ok||!win
+ $("heading").textContent=ok?"ClearShelf уже работает":"Запустите помощник"
+ $("message").textContent=ok?"Приложение откроется в локальной вкладке.":(win?"Если ссылка не открывается, запустите ClearShelf.exe вручную или скачайте его. ":"Запустите приложение из архива. ")+"Разрешите браузеру доступ к локальной сети для проверки подключения."
+}
+$("retry").onclick=probe;$("start").onclick=()=>{setTimeout(probe,2400);setTimeout(probe,7500)}
+$("open").onclick=async()=>{try{const r=await fetch(endpoint+"open",{method:"POST",headers:{"X-ClearShelf":"1"},credentials:"omit"});if(!r.ok)throw Error()}catch{probe()}}
+if(!local){probe();window.addEventListener("focus",probe)}else{
+ const key=location.hash.slice(1)||sessionStorage.session;sessionStorage.session=key;history.replaceState(null,"","/")
+ const call=p=>fetch(p,{method:"POST",headers:{Authorization:"Bearer "+key}})
+ $("connect").hidden=true;$("catalog").hidden=false
+ call("/apps").then(r=>r.json()).then(data=>{$("status").textContent="● Локальный сеанс";$("filter").oninput=()=>{$("rows").replaceChildren();data.filter(x=>x.name.toLowerCase().includes($("filter").value.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)).forEach(x=>line("rows",[x.name,x.folder]))};$("filter").oninput()}).catch(()=>$("status").textContent="Перезапустите помощник")
+ $("exit").onclick=async()=>{await call("/exit");$("status").textContent="Отключено";$("catalog").hidden=true}
+}
+let current,limit=150
+const size=n=>n<1048576?(n/1024).toFixed(1)+" КБ":n<1073741824?(n/1048576).toFixed(1)+" МБ":(n/1073741824).toFixed(2)+" ГБ"
+function draw(){
+ $("tree").replaceChildren();$("up").disabled=!current.parent;$("path").textContent=current.name;$("total").textContent=size(current.bytes)
+ const all=[...current.children.values()].sort((a,b)=>b.bytes-a.bytes)
+ for(const x of all.slice(0,limit)){let label=x.name;if(x.children){label=document.createElement("button");label.className="lite";label.textContent="▸ "+x.name;label.onclick=()=>{current=x;limit=150;draw()}}
+ const pct=Math.round(x.bytes*100/(current.bytes||1));line("tree",[label,pct+"%",size(x.bytes)])}
+ $("more").hidden=limit>=all.length
+}
+$("more").onclick=()=>{limit+=150;draw()};$("up").onclick=()=>{current=current.parent;limit=150;draw()}
+$("choose").onclick=()=>$("folder").click()
+$("folder").onchange=async e=>{
+ const files=e.target.files;if(!files.length)return
+ current={name:files[0].webkitRelativePath.split("/")[0],children:new Map(),bytes:0};limit=150
+ $("choose").disabled=true;$("up").disabled=true;$("tree").replaceChildren();$("more").hidden=true
+ for(let i=0;i<files.length;i++){if(i%2000===0){$("total").textContent=i+" / "+files.length;await new Promise(r=>setTimeout(r,0))}
+ const f=files[i],parts=f.webkitRelativePath.split("/").slice(1);let node=current;node.bytes+=f.size
+ for(const name of parts.slice(0,-1)){if(!node.children.has(name))node.children.set(name,{name,parent:node,bytes:0,children:new Map()});node=node.children.get(name);node.bytes+=f.size}
+ node.children.set(f.name,{name:f.name,bytes:f.size})}
+ draw();$("choose").disabled=false
+}
+</script></html>
