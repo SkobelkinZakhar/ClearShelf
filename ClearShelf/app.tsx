@@ -344,6 +344,21 @@ function Review({mode,records,registry}:{mode:Data["mode"],records:number,regist
  {group&&<FileReview {...group} mode={mode} close={()=>show(undefined)} done={s=>{show(undefined);tell(s);scan()}}/>}
  </article>
 }
+function UpdateResults({output,close}:{output:string,close:()=>void}){
+ const [query,search]=useState("")
+ const lines=output.replace(/\r/g,"").split("\n")
+ const sep=lines.findIndex(l=>/^-{5,}/.test(l.trim()))
+ const columns=sep>0?Array.from(lines[sep-1].matchAll(/\S+(?: \S+)*/g),m=>m.index!):[]
+ const parsed=columns.length>=4?lines.slice(sep+1).map(l=>columns.map((p,i)=>l.slice(p,columns[i+1]).trim())).filter(r=>r.slice(0,4).every(Boolean)):[]
+ const [raw,toggle]=useState(!parsed.length)
+ const visible=parsed.filter(r=>r.join(" ").toLowerCase().includes(query.toLowerCase()))
+ return <DialogFrame cancel={close}><div className="updatesView"><h2>Проверка обновлений</h2>
+ <p>WinGet · установка не выполняется</p>
+ {!raw&&<input type="search" placeholder="Название или идентификатор" value={query} onChange={e=>search(e.target.value)}/>}
+ <div className="updatesBody">{raw?<pre>{output}</pre>:<table className="reviewTable"><thead><tr><th>Программа</th><th>Установлено</th><th>Доступно</th></tr></thead><tbody>
+ {visible.map((r,i)=><tr key={i}><td><b>{r[0]}</b><small>{r[1]}</small></td><td>{r[2]}</td><td><b>{r[3]}</b></td></tr>)}</tbody></table>}</div>
+ <div className="actionLine">{!raw&&<span>Найдено · {visible.length}</span>}{!!parsed.length&&<button onClick={()=>toggle(!raw)}>{raw?"Таблица":"Полный вывод"}</button>}<button className="active" onClick={close}>Закрыть</button></div></div></DialogFrame>
+}
 function Health({mode}:{mode:Data["mode"]}){
  const demo=mode==="demo"
  const [checking,check]=useState(false),[updates,result]=useState("")
@@ -359,7 +374,7 @@ function Health({mode}:{mode:Data["mode"]}){
  {["hardware","health"].map(k=><p key={k}><b>{k==="hardware"?"Процессор и память":"Статус дисков Windows"}</b><small>{data[k]||"Нет данных"}</small></p>)}
  <SectionRow title="Обновления программ" description="По запросу WinGet сверит версии с онлайн-каталогом без установки" end={checking?"Проверка…":"Проверить"} disabled={checking||mode==="preview"} click={findUpdates}/>
  {checking&&<progress/>}
- {updates&&<DialogFrame cancel={()=>result("")}><h2>Доступные обновления · WinGet</h2><pre style={{overflow:"auto",whiteSpace:"pre",maxHeight:"50vh"}}>{updates}</pre><button onClick={()=>result("")}>Закрыть</button></DialogFrame>}
+ {updates&&<UpdateResults output={updates} close={()=>result("")}/>}
  {Object.entries({disk:"Хранилище",network:"Сеть · скорость подключения",security:"Безопасность Windows",privacy:"Конфиденциальность",store:"Обновления Microsoft Store",update:"Центр обновления Windows"}).map(([id,title])=><SectionRow key={id} title={title} description={data[id]||"Открыть системные настройки"} end="Windows ↗" disabled={demo} click={async()=>{if(!await request("settings-link?id="+id))tell("Раздел Windows недоступен")}}/>)}</article>
 }
 function App(){
@@ -570,7 +585,7 @@ function App(){
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.21</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.22</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  <ScanStatus/>
@@ -639,6 +654,7 @@ function App(){
  </main></div>
 }
 createRoot(document.getElementById("root")!).render(<App/>)
+
 
 
 

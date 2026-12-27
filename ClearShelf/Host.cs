@@ -44,11 +44,11 @@ sealed class Host : Form
         journal=new Journal(pc is Demo);
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
-        Text = "ClearShelf 0.21";
+        Text = "ClearShelf 0.22";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
-        if(smoke){Opacity=0; ShowInTaskbar=false;}
+        if(smoke || browser){Opacity=0; ShowInTaskbar=false;}
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath=AppContext.BaseDirectory });
         builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Loopback,0));
         server=builder.Build();
@@ -61,7 +61,7 @@ sealed class Host : Form
                 BeginInvoke(new Action(()=>{Controls.Remove(view);view.Dispose();Browser(false);}));
             }
         };
-        FormClosed += (_,_)=>{disk.Stop();server.Lifetime.StopApplication();};
+        FormClosed += (_,_)=>{tray?.Dispose();trayMenu?.Dispose();disk.Stop();server.Lifetime.StopApplication();};
         Shown += async (_,_)=>{
             try
             {
@@ -280,21 +280,29 @@ sealed class Host : Form
 
     void Open(){
         try{Process.Start(new ProcessStartInfo(Link){UseShellExecute=true});}
-        catch(System.ComponentModel.Win32Exception){ MessageBox.Show(this,"Браузер не открылся. Проверьте браузер по умолчанию или скопируйте ссылку в окне ClearShelf."); }
+        catch(System.ComponentModel.Win32Exception){ MessageBox.Show(this,"Браузер не открылся. Проверьте браузер по умолчанию или скопируйте ссылку через значок в трее."); }
     }
+    NotifyIcon? tray;
+    ContextMenuStrip? trayMenu;
     volatile bool browserLoaded;
     bool browserOpened;
     async void Browser(bool launch=true)
     {
-        ClientSize=new(745,260);
-        MinimumSize=new(500,250);
-        var b=new Button{Text="Открыть в браузере",Dock=DockStyle.Bottom,Height=55};
-        b.Click+=(_,_)=>Open();
-        Controls.Add(new Label{Text="ClearShelf работает локально. Закройте это окно для отключения.",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter});
-        var copy=new Button{Text="Скопировать личную ссылку · не передавайте её другим",Dock=DockStyle.Bottom,Height=44};
-        copy.Click+=(_,_)=>{try{Clipboard.SetText(Link);}catch(System.Runtime.InteropServices.ExternalException){copy.Text="Буфер занят · повторить";}};
-        Controls.Add(copy);
-        Controls.Add(b);
+        ShowInTaskbar=false;
+        Hide();
+        trayMenu=new ContextMenuStrip();
+        trayMenu.Items.Add("Открыть ClearShelf в браузере",null,(_,_)=>Open());
+        trayMenu.Items.Add("Скопировать личную ссылку",null,(_,_)=>{
+            try{Clipboard.SetText(Link);}
+            catch(System.Runtime.InteropServices.ExternalException){tray?.ShowBalloonTip(2500,"ClearShelf","Буфер занят. Попробуйте ещё раз.",ToolTipIcon.Warning);}
+        });
+        trayMenu.Items.Add(new ToolStripSeparator());
+        trayMenu.Items.Add("Завершить работу",null,(_,_)=>{
+            if(running)tray?.ShowBalloonTip(2500,"ClearShelf","Дождитесь завершения операции.",ToolTipIcon.Info);
+            else Close();
+        });
+        tray=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="ClearShelf · локальный помощник",ContextMenuStrip=trayMenu,Visible=true};
+        tray.DoubleClick+=(_,_)=>Open();
         if(launch)Open();
         if(computer is Demo && Environment.GetEnvironmentVariable("CS_BROWSER_TEST")=="1"){
             for(int i=0;i<150&&!browserLoaded;i++)await Task.Delay(100);
@@ -548,6 +556,7 @@ sealed class Host : Form
         finally {running=false;gate.Release();if(changing)changes.Release();}
     }
 }
+
 
 
 
