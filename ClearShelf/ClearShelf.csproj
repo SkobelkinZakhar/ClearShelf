@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>0.24.0</Version>
+    <Version>0.25.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -22,7 +22,15 @@
   <Target Name="BrowserLauncher" AfterTargets="Build">
     <Copy SourceFiles="$(TargetDir)ClearShelf.exe" DestinationFiles="$(TargetDir)Browser.exe"/>
   </Target>
+  <!-- WinRT is used by BCU JunkManager, which is not part of ClearShelf's inventory path. -->
+  <Target Name="SkipUnusedWinRtProjection" AfterTargets="PrepareForBundle" Condition="'$(PublishSingleFile)'=='true'">
+    <ItemGroup>
+      <FilesToBundle Remove="@(FilesToBundle)" Condition="'%(Filename)'=='Microsoft.Windows.SDK.NET' Or '%(Filename)'=='WinRT.Runtime'" />
+    </ItemGroup>
+  </Target>
 </Project>
+
+
 
 
 

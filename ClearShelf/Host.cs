@@ -45,7 +45,7 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.24.0";
+        Text = "ClearShelf 0.25.0";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -69,7 +69,13 @@ sealed class Host : Form
             {
                 await server.StartAsync();
                 origin = server.Urls.Single();
-                if(manage && computer is not Demo)bridge=await SiteBridge.Start(()=>BeginInvoke(new Action(()=>{browserOpened=true;Open();})));
+                if(manage && computer is not Demo)bridge=await SiteBridge.Start(
+                    ()=>BeginInvoke(new Action(()=>{browserOpened=true;Open();})),
+                    ()=>(bool)Invoke(new Func<bool>(()=>MessageBox.Show("Разрешить skobelkinzakhar.github.io просматривать список программ, версии, издателей, даты и размеры в течение 15 минут? Подтверждайте только после нажатия «Подключить» на сайте.", "ClearShelf · Доступ сайта", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)==DialogResult.Yes)),
+                    ()=>{
+                        var apps=Catalog.Read(out int errors);
+                        return new {errors,rows=apps.Select(p=>new{p.Name,p.Publisher,p.Version,p.Scope,p.KB,p.Date,group=p.Inspect(computer).Group}).ToArray()};
+                    });
                 disk.Start(disk.SystemDrive);
                 if (browser) { Browser(); return; }
                 var view = new WebView2 {Dock=DockStyle.Fill,CreationProperties=new CoreWebView2CreationProperties {
@@ -560,6 +566,8 @@ sealed class Host : Form
         finally {running=false;gate.Release();if(changing)changes.Release();}
     }
 }
+
+
 
 
 
