@@ -46,7 +46,7 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.31.2";
+        Text = "ClearShelf 0.31.3";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -97,7 +97,12 @@ sealed class Host : Form
                 try { await view.EnsureCoreWebView2Async(); }
                 catch { if(smoke){Environment.ExitCode=44;Close();return;} Controls.Remove(view); view.Dispose(); Browser(!site); return; }
                 view.CoreWebView2.NavigationStarting += (_,e)=>e.Cancel=!e.Uri.StartsWith(origin+"/",StringComparison.Ordinal);
-                view.CoreWebView2.NewWindowRequested += (_,e)=>e.Handled=true;
+                view.CoreWebView2.NewWindowRequested += (_,e)=>{
+                    e.Handled=true;
+                    if(!e.IsUserInitiated || smoke || !IsProjectLink(e.Uri))return;
+                    try{Process.Start(new ProcessStartInfo(e.Uri){UseShellExecute=true});}
+                    catch(System.ComponentModel.Win32Exception){tray?.ShowBalloonTip(3000,"ClearShelf","Не удалось открыть браузер.",ToolTipIcon.Warning);}
+                };
                 view.NavigationCompleted+=(_,e)=>{
                     if(e.IsSuccess){loading.Visible=false;view.BringToFront();}
                     else {loading.Text="Не удалось загрузить интерфейс. Нажмите, чтобы повторить.";loading.BringToFront();}
@@ -336,6 +341,11 @@ sealed class Host : Form
         return Consent.Ask(title,text,label,prefs.Theme,Icon);
     }
     Integration? integration;
+    internal static bool IsProjectLink(string uri){
+        const string repo="https://github.com/SkobelkinZakhar/ClearShelf";
+        return uri==repo || uri==repo+"/issues/new?template=bug.md" || uri==repo+"/issues/new?template=idea.md";
+    }
+
     readonly bool startupFixture;
     bool desktopLoaded;
     void LoadDesktop(WebView2 view){

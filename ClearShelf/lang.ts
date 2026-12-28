@@ -62,7 +62,12 @@ const table=new Map(`Программы|Apps|Programme|Programas|Applications|�
 Демонстрация|Demo|Demo|Demo|Démo|演示
 Подключиться снова|Reconnect|Erneut verbinden|Reconectar|Se reconnecter|重新连接
 Проверить связь|Check connection|Verbindung prüfen|Comprobar conexión|Tester la connexion|检查连接
-Объём папок и файлов|Folder and file sizes|Ordner- und Dateigrößen|Tamaño de carpetas y archivos|Taille des dossiers et fichiers|文件夹和文件大小`.split("\n").map(row=>{const [key,...values]=row.split("|");return [key,values]}))
+Объём папок и файлов|Folder and file sizes|Ordner- und Dateigrößen|Tamaño de carpetas y archivos|Taille des dossiers et fichiers|文件夹和文件大小
+О проекте|About|Über das Projekt|Acerca del proyecto|À propos|关于项目
+Поддержать проект на GitHub|Star on GitHub|Stern auf GitHub geben|Dar una estrella en GitHub|Mettre une étoile sur GitHub|在 GitHub 上加星
+Сообщить об ошибке|Report a bug|Fehler melden|Informar de un error|Signaler un bug|报告问题
+Предложить улучшение|Suggest a feature|Verbesserung vorschlagen|Proponer una mejora|Proposer une amélioration|提出建议
+Обращения на GitHub видны всем. Логи и данные ПК не прикрепляются.|GitHub issues are public. No logs or PC data are attached.|GitHub-Issues sind öffentlich. Keine Protokolle oder PC-Daten werden angehängt.|Los informes son públicos. No se adjuntan registros ni datos del equipo.|Les tickets sont publics. Aucun journal ni donnée du PC ne sont joints.|GitHub 反馈是公开的。不会附加日志或电脑数据。`.split("\n").map(row=>{const [key,...values]=row.split("|");return [key,values]}))
 export function language(choice:string, locale=navigator.language){
  const code=choice==="auto"?locale.toLowerCase().split("-")[0]:choice
  return languages.slice(1).includes(code)?code:"en"

@@ -267,3 +267,9 @@ aside strong>img{background:transparent;padding:0}
 [data-theme=dark] .connectionLinks button{background:transparent;padding-inline:8px}
 
 aside .toolsBottom{flex-direction:column;align-items:stretch}aside .languagePicker{width:100%;min-width:0;font:inherit;font-size:13px;padding:5px 8px;margin-bottom:4px}
+
+.projectLinks{border-top:1px solid var(--line);margin-top:24px;padding-top:20px}
+.projectLinks div{display:flex;flex-wrap:wrap;gap:8px}
+.projectLinks a{color:inherit;text-decoration:none;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-weight:600}
+.projectLinks a:hover,.projectLinks a:focus-visible{background:#10b79821;border-color:var(--green)}
+.projectLinks small{display:block;color:var(--muted);margin:12px 0;line-height:1.5}

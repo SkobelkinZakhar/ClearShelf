@@ -381,7 +381,16 @@ function Health({mode}:{mode:Data["mode"]}){
  {Object.entries({disk:"Хранилище",network:"Сеть · скорость подключения",security:"Безопасность Windows",privacy:"Конфиденциальность",store:"Обновления Microsoft Store",update:"Центр обновления Windows"}).map(([id,title])=><SectionRow key={id} title={title} description={data[id]||"Открыть системные настройки"} end="Windows ↗" disabled={demo} click={async()=>{if(!await request("settings-link?id="+id))tell("Раздел Windows недоступен")}}/>)}</article>
 }
 const full="http://127.0.0.1:48763/"
-const release="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/"
+const repo="https://github.com/SkobelkinZakhar/ClearShelf"
+const release=repo+"/releases/latest/download/"
+function ProjectLinks(){
+ return <section className="projectLinks">
+  <h2>{t("О проекте")} · ClearShelf</h2>
+  <div>{[["☆","Поддержать проект на GitHub",""],["","Сообщить об ошибке","/issues/new?template=bug.md"],["","Предложить улучшение","/issues/new?template=idea.md"]].map(([icon,label,path])=>
+    <a key={path} href={repo+path} target="_blank" rel="noopener noreferrer">{icon} {t(label)} <span aria-hidden="true">↗</span></a>)}</div>
+  <small>{t("Обращения на GitHub видны всем. Логи и данные ПК не прикрепляются.")}</small>
+ </section>
+}
 let access=""
 async function webRequest(path:string){
  const [route,query]=path.split("?")
@@ -715,7 +724,7 @@ function App({connected}:{connected:()=>void}){
  <h4>{t("Библиотека")}</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>{t("Анализ")}</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{(!web||access)&&i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom">{page!==5&&languagePicker}<button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title={t("Настройки")}><span aria-hidden="true">⚙</span> {t("Настройки")}</button></div>
- <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?t("Веб-версия"):mode==="demo"?t("Демонстрация"):mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.31.2</small></div></aside>
+ <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?t("Веб-версия"):mode==="demo"?t("Демонстрация"):mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.31.3</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{t(subtitle)}</small></div>
  {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button onClick={()=>request("browser").then(ok=>{if(!ok)fail("Помощник недоступен. Закройте старую копию в трее и запустите ClearShelf снова.")}).catch(e=>fail(String(e)))}>{t("В браузере")} <Glyph n={8}/></button>}</header>
  {web&&!!access&&<Connection onChange={connected}/>}{(!web||access)&&<ScanStatus/>}
@@ -739,6 +748,7 @@ function App({connected}:{connected:()=>void}){
  <p>Если выключить, кнопка «Удалить» сразу запускает деинсталлятор. Для принудительного удаления и команд с /allusers подтверждение останется.</p>
  <p>Очистка реестра, запросы Windows и окна самих программ управляются отдельно.</p>
  <button disabled={saving} onClick={()=>save(defaults)}>Вернуть настройки по умолчанию</button>
+ <ProjectLinks/>
  </article>:page===4?<article className="history">{archive?past.length?past.map((s,i)=><pre key={i} onContextMenu={e=>context(e,{"Копировать":()=>navigator.clipboard.writeText(s)})}>{s}</pre>):<p>Журнал пока пуст.</p>:log.length?log.map((s,i)=><pre key={i} onContextMenu={e=>context(e,{"Копировать":()=>navigator.clipboard.writeText(s)})}>{s}</pre>):<p>В этом сеансе действий пока нет.</p>}<button disabled={busy} onClick={resume}>Вернуться к {["программам","играм","компонентам","очистке"][back.current?.page??0]}</button></article>:<>
  {page===2&&<div className="platforms">{[t("Все"),"Windows","Зависимости","Драйверы","Другие"].map(n=><button key={n} className={category===n?"active":""} onClick={()=>{setCategory(n);select([]);search("");filter(0)}}>{n}</button>)}</div>}
  {page===1&&<div className="platforms">{[t("Все"),"Steam","Battle.net","Epic Games","GOG","Riot Games","Ubisoft Connect","EA","Xbox","Другие"].map(p=><button key={p} className={p===platform?"active":""} onClick={()=>{source(p);select([]);search("");filter(0)}}>{p}</button>)}</div>}

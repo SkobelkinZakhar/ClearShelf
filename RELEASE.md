@@ -1,5 +1,6 @@
-[Скачать ClearShelf.exe для Windows x64](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.2/ClearShelf.exe) · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.2/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/)
+[Скачать ClearShelf.exe для Windows x64](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.3/ClearShelf.exe) · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.3/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/)
 
+- В настройках появился раздел «О проекте». Оттуда можно открыть репозиторий, сообщить об ошибке или предложить улучшение.
 - Переключатель языка в боковой панели. Добавлен частичный перевод на упрощённый китайский.
 - Значки Microsoft Store и Xbox загружаются через Windows. Обновлён значок ClearShelf для панели задач и трея.
 - Откройте скачанный EXE один раз. Он автоматически настраивает запуск с сайта для текущего пользователя Windows. Можно отключить в настройках.
