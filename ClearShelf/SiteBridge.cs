@@ -82,7 +82,7 @@ static class SiteBridge
             using var k=Registry.CurrentUser.CreateSubKey(@"Software\Classes\clearshelf");
             k.SetValue("","URL:ClearShelf");k.SetValue("URL Protocol","");
             using var cmd=k.CreateSubKey(@"shell\open\command");
-            cmd.SetValue("",$"\"{exe}\" --manage");
+            cmd.SetValue("",$"\"{exe}\" --site");
             return true;
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException){return false;}
     }

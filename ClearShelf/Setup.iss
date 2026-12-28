@@ -24,7 +24,7 @@ Name: "{autodesktop}\ClearShelf"; Filename: "{app}\ClearShelf.exe"
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\clearshelf"; ValueType: string; ValueData: "URL:ClearShelf"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\clearshelf"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\clearshelf\shell\open\command"; ValueType: string; ValueData: """{app}\ClearShelf.exe"" --manage"
+Root: HKCU; Subkey: "Software\Classes\clearshelf\shell\open\command"; ValueType: string; ValueData: """{app}\ClearShelf.exe"" --site"
 [Run]
 Filename: "{app}\ClearShelf.exe"; Description: "Запустить ClearShelf"; Flags: nowait postinstall skipifsilent
 [Code]

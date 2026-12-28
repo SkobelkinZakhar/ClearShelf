@@ -20,7 +20,8 @@ sealed class Integration
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException) {}
     }
 
-    static string Launch(string path) => $"\"{path}\" --manage";
+    static string Launch(string path) => $"\"{path}\" --site";
+    static bool Matches(string? cmd,string exe) => Matches(cmd,exe) || Same(cmd,$"\"{exe}\" --manage");
     static bool Same(string? a,string? b) => string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     bool Known(string? target) => Same(target,exe) || (saved != null && Same(target,saved.Exe));
     string? Registered()
@@ -32,7 +33,7 @@ sealed class Integration
     {
         var cmd = Registered();
         using var root = Registry.CurrentUser.OpenSubKey(Key);
-        if (root != null && !(cmd==null && Equals(root.GetValue("PortableDisabled"),Marker)) && (!Same(cmd,Launch(exe)) && !(saved?.Options.Web == true && Same(cmd,Launch(saved.Exe)))))
+        if (root != null && !(cmd==null && Equals(root.GetValue("PortableDisabled"),Marker)) && (!Matches(cmd,exe) && !(saved?.Options.Web == true && Matches(cmd,saved.Exe))))
         {
             if(enable)throw new IOException();
             return;
@@ -88,7 +89,7 @@ sealed class Integration
         {
             var current = Registered();
             var old = (saved?.Options ?? new Choices(false,false,false)) with {
-                Web = Same(current,Launch(exe)) || saved?.Options.Web==true && Same(current,Launch(saved.Exe))
+                Web = Matches(current,exe) || saved?.Options.Web==true && Matches(current,saved.Exe)
             };
             bool moved = saved!=null && !Same(saved.Exe,exe) && (old.Web || old.Shortcut);
             if(next!=null || skip && saved==null)
@@ -97,6 +98,7 @@ sealed class Integration
                 var state = new State(exe,next??old);
                 File.WriteAllText(file+".new",JsonSerializer.Serialize(state));
                 Apply(old,state.Options,moved,Protocol,Shortcut);
+                if(!moved && old.Web && state.Options.Web && !Same(current,Launch(exe)))Protocol(true);
                 File.Move(file+".new",file,true);
                 saved=state;
             }

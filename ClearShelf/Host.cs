@@ -33,7 +33,7 @@ sealed class Host : Form
     string Link => origin + "/#" + token;
     volatile bool running;
 
-    public Host(IComputer pc, bool allow, bool browser, bool smoke=false)
+    public Host(IComputer pc, bool allow, bool browser, bool smoke=false, bool site=false)
     {
         if(smoke && pc is not Demo) throw new InvalidOperationException();
         computer = pc;
@@ -82,11 +82,11 @@ sealed class Host : Form
                     UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf",!manage && pc is not Demo?"ViewReadOnly":"View") }};
                 Controls.Add(view);
                 try { await view.EnsureCoreWebView2Async(); }
-                catch { if(smoke){Environment.ExitCode=44;Close();return;} Controls.Remove(view); view.Dispose(); Browser(); return; }
+                catch { if(smoke){Environment.ExitCode=44;Close();return;} Controls.Remove(view); view.Dispose(); Browser(!site); return; }
                 view.CoreWebView2.NavigationStarting += (_,e)=>e.Cancel=!e.Uri.StartsWith(origin+"/",StringComparison.Ordinal);
                 view.CoreWebView2.NewWindowRequested += (_,e)=>e.Handled=true;
                 view.Source = new Uri(Link);
-                if(browser){browserOpened=true;Browser();}
+                if(browser){browserOpened=true;Browser(!site);}
                 if(smoke)
                 {
                     Environment.ExitCode=41;
