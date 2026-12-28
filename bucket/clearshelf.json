@@ -1,0 +1,14 @@
+{
+    "version": "0.28.0",
+    "description": "Uninstall Windows apps, inspect disk usage and review leftovers. Russian UI.",
+    "homepage": "https://skobelkinzakhar.github.io/ClearShelf/",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.28.0/ClearShelf.exe",
+            "hash": "cf64b2f78aa5137fdf5f03e4772369c8f7b659f137c8ef8424d1d2cbc85db048"
+        }
+    },
+    "shortcuts": [["ClearShelf.exe", "ClearShelf"]],
+    "notes": "Requires .NET Desktop Runtime 8 and ASP.NET Core Runtime 8 x64. Disable website launch in Settings before uninstalling."
+}
