@@ -395,12 +395,12 @@ async function webRequest(path:string){
 function Connection({onChange}:{onChange:()=>void}){
  const [state,set]=useState("checking"),[pending,lock]=useState(false),[error,tell]=useState("")
  const windows=/Win/.test(navigator.platform)
- const download=windows?"ClearShelf-Setup.exe":/Mac/.test(navigator.platform)?"ClearShelf-osx-arm64.tar.gz":"ClearShelf-linux-x64.tar.gz"
+ const download=windows?"ClearShelf.exe":/Mac/.test(navigator.platform)?"ClearShelf-osx-arm64.tar.gz":"ClearShelf-linux-x64.tar.gz"
  async function probe(){
   try{
    const r=await fetch(full+"status",{signal:AbortSignal.timeout(2400),cache:"no-store",credentials:"omit"})
    const v=await r.text()
-   set(v==="ClearShelf 0.26"?"ready":v.startsWith("ClearShelf")?"old":"offline")
+   set(["ClearShelf 0.26","ClearShelf 0.27"].includes(v)?"ready":v.startsWith("ClearShelf")?"old":"offline")
   }catch{set("offline")}
  }
  useEffect(()=>{
@@ -428,11 +428,44 @@ function Connection({onChange}:{onChange:()=>void}){
  <p>{pending?"Подтвердите доступ в окне поверх остальных окон Windows.":state==="ready"?"На 15 минут откроется доступ к списку программ, дискам и истории. Удаление подтверждается отдельно на компьютере.":"Откройте приложение и разрешите браузеру доступ к локальной сети. Если программы ещё нет, скачайте её."}</p>
  <div>{state==="ready"?<button className="active" disabled={pending} onClick={connect}>Подключить</button>:<>
  {windows&&state!=="old"&&<a className="launch" href="clearshelf://open" onClick={()=>setTimeout(probe,2000)}>Запустить в Windows ↗</a>}
- <a href={release+download}>{windows?"Скачать установщик":"Скачать ClearShelf"}</a></>}
+ <a href={release+download}>{windows?"Скачать EXE без установки":"Скачать ClearShelf"}</a></>}
  <button disabled={pending} onClick={probe}>Проверить</button></div>
  {error&&<p role="alert">{error}</p>}
+ {windows&&state!=="ready"&&<p>Для EXE нужны .NET Desktop и ASP.NET Core 8 x64. <a href={release+"ClearShelf-Setup.exe"}>Установщик с проверкой .NET</a></p>}
  <a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Другие системы и версии ↗</a>
  </div>
+}
+function Portable(){
+ const [options,set]=useState({web:false,shortcut:false,tray:false})
+ const [open,show]=useState(false),[busy,lock]=useState(false),[error,tell]=useState("")
+ const [first,initial]=useState(false),[moved,repair]=useState(false)
+ async function update(action:"check"|"edit"|"save"|"skip"){
+  if(busy)return
+  lock(true);tell("")
+  try{
+   const r=await request(action==="skip"?"integration?skip=1":"integration",undefined,action==="save"?JSON.stringify(options):undefined)
+   if(r.error)throw Error(r.error)
+   set(r.options);initial(r.first);repair(r.moved)
+   show(action==="edit"||action==="check"&&r.first)
+  }catch(e){tell(String(e));show(action!=="check"&&action!=="skip")}finally{lock(false)}
+ }
+ useEffect(()=>{
+  update("check")
+  const edit=()=>update("edit")
+  window.addEventListener("portable",edit)
+  return ()=>window.removeEventListener("portable",edit)
+ },[])
+ if(!open)return null
+ const cancel=()=>{if(!busy){if(first&&!moved)update("skip");else show(false)}}
+ return <DialogFrame cancel={cancel}><h2>{moved?"Обновить ссылки на ClearShelf?":"Настройте ClearShelf"}</h2>
+ <p>{moved?"Путь к приложению изменился. Сохраните настройки, чтобы обновить ссылки.":"Все пункты необязательны. Их можно изменить в настройках."}</p>
+ <div className="portableChoices">{([
+  ["web","Разрешить запуск с сайта","Добавить в Windows ссылку clearshelf://. Доступ к данным подтверждается отдельно."],
+  ["shortcut","Создать ярлык на рабочем столе","Ярлык будет открывать этот EXE. Сначала сохраните его в постоянной папке."],
+  ["tray","Сворачивать в трей","При сворачивании окно скроется. Двойной щелчок по значку вернёт его."]
+ ] as const).map(([key,title,hint])=><label key={key}><input disabled={busy} type="checkbox" checked={options[key]} onChange={e=>set({...options,[key]:e.target.checked})}/><span><b>{title}</b><small>{hint}</small></span></label>)}</div>
+ {error&&<p role="alert">{error}</p>}
+ <div className="actionLine"><button disabled={busy} onClick={cancel}>{first?"Пропустить":"Отмена"}</button><button disabled={busy} className="active" onClick={()=>update("save")}>Сохранить</button></div></DialogFrame>
 }
 function Root(){
  const [epoch,change]=useState(0)
@@ -643,11 +676,11 @@ function App({connected}:{connected:()=>void}){
  const loaded=Object.keys(icons).length
  if(offline)return <div className="offline"><h1>ClearShelf</h1><h2>Подключение прервано</h2><p>{offline}</p><p>Если удаление уже началось, проверьте результат перед повтором. Команды автоматически не повторяются.</p><button className="active" onClick={()=>location.reload()}>Подключиться снова</button></div>
  return <div className={prefs.compact?"shell compact":"shell"}>
- <Menu/><aside><strong><img width="30" height="30" src="./logo.svg" alt=""/>ClearShelf</strong>
+ <Menu/>{!web&&mode==="manage"&&<Portable/>}<aside><strong><img width="30" height="30" src="./logo.svg" alt=""/>ClearShelf</strong>
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.26</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.27</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  {web&&!!access&&<Connection onChange={connected}/>}{(!web||access)&&<ScanStatus/>}
@@ -656,7 +689,7 @@ function App({connected}:{connected:()=>void}){
  {error&&<p role="alert">{error}</p>}
  {(!web||access)&&page===3&&<div className="platforms">{["Быстрая","Полная","Остатки программ"].map((n,i)=><button key={n} disabled={busy} className={(smart?1:temp?0:2)===i?"active":""} onClick={()=>{select([]);filter(0);setSmart(i===1);setTemp(i!==2)}}>{n}</button>)}</div>} {(!web||access)&&page===4&&<nav>{["Этот сеанс","Журнал"].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{n}</button>)}</nav>}
  {web&&!access&&page!==5?<article className="welcome"><Connection onChange={connected}/>{page===7&&<iframe title="Анализ папки" className="folderApp" src="./files.html"/>}</article>:page===8?<Health mode={mode}/>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
- {!web&&mode==="manage"&&<button onClick={async e=>{const b=e.currentTarget;b.textContent=await request("protocol")?"Запуск с сайта разрешён":"Не удалось зарегистрировать ссылку"}}>Разрешить запуск с сайта · добавить ссылку clearshelf:// в Windows</button>}
+ {!web&&mode==="manage"&&<button onClick={()=>window.dispatchEvent(new Event("portable"))}>Запуск с сайта, ярлык и трей</button>}
  <h2>Оформление</h2>
  <div className="themes">{["system","light","dark"].map((theme,i)=><button key={theme} disabled={saving} aria-pressed={prefs.theme===theme} onClick={()=>save({...prefs,theme})}><span className={"swatch "+theme}/>{["По системе","Светлая","Тёмная"][i]}{prefs.theme===theme?" ✓":""}</button>)}</div>
  <label><input id="compact" type="checkbox" disabled={saving} checked={prefs.compact} onChange={e=>save({...prefs,compact:e.target.checked})}/>Компактные строки списка</label>

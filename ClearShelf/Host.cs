@@ -45,7 +45,7 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.26.0";
+        Text = "ClearShelf 0.27.0";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -63,6 +63,9 @@ sealed class Host : Form
             }
         };
         WebApplication? bridge=null;
+        Resize += (_,_)=>{
+            if(WindowState==FormWindowState.Minimized && Visible && integration?.Tray==true)Browser(false);
+        };
         FormClosed += (_,_)=>{bridge?.Lifetime.StopApplication();tray?.Dispose();trayMenu?.Dispose();disk.Stop();server.Lifetime.StopApplication();};
         Shown += async (_,_)=>{
             try
@@ -293,10 +296,11 @@ sealed class Host : Form
         if(InvokeRequired)return (bool)Invoke(new Func<bool>(()=>Approve(title,text,label)));
         return Consent.Ask(title,text,label,prefs.Theme,Icon);
     }
+    Integration? integration;
     void BringBack(){
         if(!Visible){
             if(!Controls.OfType<WebView2>().Any())return;
-            ShowInTaskbar=true;Opacity=1;Show();browserOpened=true;
+            WindowState=FormWindowState.Normal;ShowInTaskbar=true;Opacity=1;Show();browserOpened=true;
         }
         WindowState=FormWindowState.Normal;Show();TopMost=true;Activate();TopMost=false;
     }
@@ -314,6 +318,7 @@ sealed class Host : Form
         Hide();
         if(tray!=null){tray.Visible=true;if(launch)Open();return;}
         trayMenu=new ContextMenuStrip();
+        if(Controls.OfType<WebView2>().Any())trayMenu.Items.Add("Открыть ClearShelf",null,(_,_)=>BringBack());
         trayMenu.Items.Add("Открыть ClearShelf в браузере",null,(_,_)=>Open());
         trayMenu.Items.Add("Скопировать ссылку",null,(_,_)=>{
             try{Clipboard.SetText(manage?"https://skobelkinzakhar.github.io/ClearShelf/":Link);}
@@ -325,7 +330,7 @@ sealed class Host : Form
             else {browserOpened=false;Close();}
         });
         tray=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="ClearShelf · локальный помощник",ContextMenuStrip=trayMenu,Visible=true};
-        tray.DoubleClick+=(_,_)=>Open();
+        tray.DoubleClick+=(_,_)=>{if(Controls.OfType<WebView2>().Any())BringBack();else Open();};
         if(launch)Open();
         if(computer is Demo && Environment.GetEnvironmentVariable("CS_BROWSER_TEST")=="1"){
             for(int i=0;i<150&&!browserLoaded;i++)await Task.Delay(100);
@@ -462,7 +467,16 @@ sealed class Host : Form
             await res.WriteAsJsonAsync(computer is Demo?"Aurora Studio    4.2 → 4.3":await Maintenance.Updates());
             return;
         }
-        if(path=="/protocol"){await res.WriteAsJsonAsync(manage && computer is not Demo && SiteBridge.Register());return;}
+        if(path=="/integration"){
+            if(remote || !manage || computer is Demo || !HttpMethods.IsPost(r.Method)){res.StatusCode=403;return;}
+            var next=r.ContentLength is >0 and <512
+                ? await System.Text.Json.JsonSerializer.DeserializeAsync<Choices>(r.Body,new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+                : null;
+            bool skip=r.Query["skip"]=="1";
+            var result=Invoke(new Func<object>(()=>(integration??=new Integration()).Update(next,skip)));
+            await res.WriteAsJsonAsync(result);
+            return;
+        }
         if(path=="/status"){await res.WriteAsJsonAsync(Maintenance.Status(computer is Demo));return;}
         if(path=="/settings-link"){await res.WriteAsJsonAsync(computer is not Demo && Maintenance.Open(r.Query["id"].ToString()));return;}
         bool changing=path is "/disk-action" or "/run" or "/clean" or "/recycle" or "/trash" or "/full-trash";

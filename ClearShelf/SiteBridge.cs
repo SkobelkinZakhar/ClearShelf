@@ -26,7 +26,7 @@ static class SiteBridge
             h["Access-Control-Allow-Private-Network"]="true";
             h.CacheControl="no-store";
             if(r.Method=="OPTIONS"){c.Response.StatusCode=204;return;}
-            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.26");return;}
+            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.27");return;}
             if(dispatch!=null && approve!=null && r.Method=="POST" && r.Path=="/connect" && r.Headers["X-ClearShelf"]=="1"){
                 if(!await prompt.WaitAsync(0)){c.Response.StatusCode=409;return;}
                 try{
@@ -72,7 +72,7 @@ static class SiteBridge
         client.DefaultRequestHeaders.Add("Authorization","Bearer "+key);
         var list=await client.PostAsync("/list",null);
         bool ok=list.IsSuccessStatusCode && (await list.Content.ReadAsStringAsync()).Contains("Demo")
-            && (await client.PostAsync("/run",null)).StatusCode==HttpStatusCode.Conflict && (await client.PostAsync("/protocol",null)).StatusCode==HttpStatusCode.NotFound && (await client.PostAsync("/disconnect",null)).IsSuccessStatusCode && (await client.PostAsync("/list",null)).StatusCode==HttpStatusCode.Forbidden;
+            && (await client.PostAsync("/run",null)).StatusCode==HttpStatusCode.Conflict && (await client.PostAsync("/integration",null)).StatusCode==HttpStatusCode.NotFound && (await client.PostAsync("/disconnect",null)).IsSuccessStatusCode && (await client.PostAsync("/list",null)).StatusCode==HttpStatusCode.Forbidden;
         await app.StopAsync();
         return ok;
     }

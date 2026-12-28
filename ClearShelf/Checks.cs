@@ -2,6 +2,14 @@ static class Checks
 {
     public static int Run()
     {
+        var off=new Choices(false,false,false);
+        var on=new Choices(true,true,true);
+        var changes=new List<bool>();
+        Integration.Apply(off,off with {Tray=true},false,changes.Add,changes.Add);
+        Integration.Apply(off,on,false,changes.Add,changes.Add);
+        Integration.Apply(on,on,true,changes.Add,changes.Add);
+        Integration.Apply(on,off,false,changes.Add,changes.Add);
+        if(!changes.SequenceEqual(new[]{true,true,true,true,false,false}))return 105;
         if(!Task.Run(SiteBridge.Test).GetAwaiter().GetResult())return 103;
         _=new UninstallTools.Factory.RegistryFactory(Array.Empty<Guid>());
         var disk=new DiskScan(true);

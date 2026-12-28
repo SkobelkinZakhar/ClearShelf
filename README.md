@@ -2,7 +2,7 @@
 
 Бесплатное приложение для Windows без рекламы. Показывает, что занимает место на диске, помогает удалить ненужные программы и проверить оставшиеся файлы.
 
-**[Скачать для Windows](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-Setup.exe)** · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/) · [Все версии](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest)
+**[Скачать для Windows без установки](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe)** · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/) · [Все версии](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest)
 
 ![Список программ в ClearShelf](doc/clearshelf/preview.png)
 
@@ -16,8 +16,8 @@
 
 ## В браузере
 
-Установите ClearShelf и нажмите «В браузере» в приложении. На сайте выберите «Подключить» и подтвердите доступ в Windows. Для удаления понадобится отдельное подтверждение на компьютере.
+Запустите ClearShelf.exe и нажмите «В браузере» в приложении. На сайте выберите «Подключить» и подтвердите доступ в Windows. Для удаления понадобится отдельное подтверждение на компьютере.
 
-Без установки на сайте можно проверить размер выбранной папки.
+Без запущенного приложения на сайте можно проверить размер выбранной папки.
 
 [Сообщить о проблеме](https://github.com/SkobelkinZakhar/ClearShelf/issues) · [Руководство](ClearShelf/README.md) · [Лицензия](ClearShelf/LICENSE) · [Компоненты BCU](NOTICE)
