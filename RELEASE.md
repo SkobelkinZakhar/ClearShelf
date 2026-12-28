@@ -1,5 +1,6 @@
-[Скачать ClearShelf.exe для Windows x64](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.28.0/ClearShelf.exe) · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.28.0/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/)
+[Скачать ClearShelf.exe для Windows x64](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.29.0/ClearShelf.exe) · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.29.0/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/)
 
+- Автовыбор языка и первые переводы основных элементов на английский, немецкий, французский и испанский. Часть сообщений остаётся на русском.
 - Запуск с сайта открывает ClearShelf в трее без второго окна или вкладки. При обновлении портативной версии заново сохраните настройки запуска с сайта.
 - Откройте EXE без установки. Запуск с сайта, ярлык и сворачивание в трей включаются по желанию. После переноса файла откройте его снова для обновления ссылок.
 - Установщик добавляет ярлыки и запуск из браузера. Если не хватает компонентов .NET 8, он предложит скачать их у Microsoft.
