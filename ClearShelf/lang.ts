@@ -1,5 +1,23 @@
 export const languages=["auto","ru","en","de","es","fr","zh"]
-const table=new Map(`Программы|Apps|Programme|Programas|Applications|应用
+const table=new Map(`Очистить корзину|Empty Recycle Bin|Papierkorb leeren|Vaciar la papelera|Vider la corbeille|清空回收站
+Корзина очищена|Recycle Bin emptied|Papierkorb geleert|Papelera vaciada|Corbeille vidée|回收站已清空
+Не удалось очистить корзину|Couldn’t empty the Recycle Bin|Papierkorb konnte nicht geleert werden|No se pudo vaciar la papelera|Impossible de vider la corbeille|无法清空回收站
+Критическое обновление|Critical update|Kritisches Update|Actualización crítica|Mise à jour critique|关键更新
+Важное обновление|Important update|Wichtiges Update|Actualización importante|Mise à jour importante|重要更新
+Доступно обновление|Update available|Update verfügbar|Actualización disponible|Mise à jour disponible|有可用更新
+Обновлений нет|Up to date|Aktuell|Al día|À jour|已是最新版本
+Версия сайта|Web version|Webversion|Versión web|Version web|网页版本
+Текущая версия|Current version|Aktuelle Version|Versión actual|Version actuelle|当前版本
+Последний релиз|Latest release|Neueste Version|Última versión|Dernière version|最新版本
+При запуске проверяем важные и критические обновления на GitHub. Загрузка только вручную.|ClearShelf checks GitHub for important and critical updates at startup. Downloads are manual.|Beim Start werden wichtige und kritische Updates auf GitHub geprüft. Nur manuelle Downloads.|Al iniciar se buscan actualizaciones importantes y críticas en GitHub. Descargas manuales.|Au démarrage, ClearShelf recherche les mises à jour importantes et critiques sur GitHub. Téléchargement manuel.|启动时从 GitHub 检查重要和关键更新。仅手动下载。
+Проверить обновления|Check for updates|Nach Updates suchen|Buscar actualizaciones|Rechercher des mises à jour|检查更新
+Не удалось проверить обновления. Повторите позже.|Couldn’t check for updates. Try again later.|Updateprüfung fehlgeschlagen. Später erneut versuchen.|No se pudo buscar actualizaciones. Inténtalo más tarde.|Échec de la vérification. Réessayez plus tard.|检查更新失败，请稍后重试。
+Что нового|What’s new|Neuerungen|Novedades|Nouveautés|更新内容
+Отложить на сутки|Remind me in 24 hours|In 24 Stunden erinnern|Recordar en 24 horas|Me rappeler dans 24 h|24 小时后提醒
+Обновите ClearShelf как можно скорее из-за риска для безопасности или совместимости.|Update ClearShelf as soon as possible to address a security or compatibility risk.|Bitte ClearShelf wegen eines Sicherheits- oder Kompatibilitätsrisikos umgehend aktualisieren.|Actualiza ClearShelf cuanto antes por un riesgo de seguridad o compatibilidad.|Mettez vite ClearShelf à jour en raison d’un risque de sécurité ou de compatibilité.|存在安全或兼容性风险，请尽快更新 ClearShelf。
+Описание доступно на GitHub.|See GitHub for details.|Details auf GitHub.|Detalles en GitHub.|Détails sur GitHub.|详情见 GitHub。
+Открыть релиз на GitHub|View release on GitHub|Version auf GitHub öffnen|Ver versión en GitHub|Voir la version sur GitHub|在 GitHub 上查看版本
+Программы|Apps|Programme|Programas|Applications|应用
 Игры|Games|Spiele|Juegos|Jeux|游戏
 Компоненты|Components|Komponenten|Componentes|Composants|组件
 Очистка|Cleanup|Bereinigung|Limpieza|Nettoyage|清理

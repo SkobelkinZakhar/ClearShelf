@@ -1,9 +1,10 @@
+import {buildVersion,latestRelease,notification} from "./updates"
 import {languages,selectLanguage,t} from "./lang"
 import {useEffect,useState,useRef,useLayoutEffect} from "react"
 import {createRoot} from "react-dom/client"
 
 type Row={reviewCommand?:string,folderDate?:string,category?:string,platform?:string,everyone?:boolean,force?:boolean,after?:boolean,measure?:boolean,measured?:boolean,clean?:boolean,key:string,name:string,publisher:string,size:string,kb:number,date:string,version:string,scope:string,kind:string,available:boolean,group:string,route:string,issue:string,explanation:string}
-type Data={mode:"demo"|"preview"|"manage",rows:Row[],errors:number}
+type Data={appVersion?:string,displayVersion?:string,mode:"demo"|"preview"|"manage",rows:Row[],errors:number}
 const web=location.hostname!=="127.0.0.1"
 const token=web?null:location.hash.slice(1)||sessionStorage.getItem("session")
 if(token){sessionStorage.setItem("session",token);history.replaceState(null,"","/")}
@@ -39,7 +40,7 @@ function Glyph({n}:{n:number}){return <svg width="19" height="19" viewBox="0 0 2
 const bytes=(kb:number)=>kb? (kb>=1048576?(kb/1048576).toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+" "+t("ГБ"):Math.ceil(kb/1024)+" "+t("МБ")):"—"
 const total=(list:Row[])=>bytes(list.reduce((v,r)=>v+r.kb,0))
 type Info={diagnostic?:string,backup:string,folder:string,file?:string,folders:string[],registry:string}
-const defaults={language:"en",theme:"system",confirm:true,compact:false,measure:true,icons:true,approximate:true,denseDisk:true}
+const defaults={snooze:"",language:"en",theme:"system",confirm:true,compact:true,measure:true,icons:true,approximate:true,denseDisk:true}
 type Backup={category:string,suggested:boolean,key:string,name:string,file:string,size:number,created:string,recent:boolean}
 type Actions=Record<string,()=>void>
 function context(event:React.MouseEvent,actions:Actions){
@@ -271,8 +272,18 @@ function ScanStatus(){
  <b>{t(current.state)} {current.root}</b><progress max={100} value={current.used?pct:undefined}/>
  <span>{current.used?"≈ "+pct+"% · ":""}{volume(current.size)} · {current.scanned.toLocaleString(document.documentElement.lang)} {t("файлов")}</span></div>
 }
-function BinTools({refresh,tell}:{refresh:string,tell:(s:string)=>void}){
- const [bin,set]=useState<{ok:boolean,count:number,size:number,admin:boolean}>()
+function BinTools({refresh,tell,cleanup=false}:{refresh:string,tell:(s:string)=>void,cleanup?:boolean}){
+ const [bin,set]=useState<{ok:boolean,count:number,size:number,admin:boolean,canEmpty:boolean}>()
+ const [emptying,lock]=useState(false)
+ async function empty(){
+  lock(true)
+  try{
+   const result=await request("bin-empty")
+   if(result==="failed")throw Error()
+   if(result==="done"){set(await request("bin-info"));tell(t("Корзина очищена"))}
+  }catch{tell(t("Не удалось очистить корзину"))}
+  finally{lock(false)}
+ }
  useEffect(()=>{
   let live=true
   const read=()=>request("bin-info").then(b=>{if(live)set(b)}).catch(()=>{})
@@ -284,7 +295,8 @@ function BinTools({refresh,tell}:{refresh:string,tell:(s:string)=>void}){
   try{if(!await request(path))tell(t("Открытие отменено или недоступно в демо"))}catch{tell(t("Не удалось открыть окно"))}
  }
  return <div className="binTools"><button onClick={()=>open("bin-open")}>{t("Открыть корзину ↗")} {bin?.ok&&" · "+bin.count+" "+t("шт. ·")+" "+volume(bin.size)}</button>
- {bin?.admin&&<button title={t("Новый анализ в отдельном окне без удаления")} onClick={()=>open("admin-view")}>{t("Анализ от администратора ↗")}</button>}</div>
+ {cleanup&&bin?.canEmpty&&<button disabled={emptying||!bin.ok||!bin.count} onClick={empty}>{t("Очистить корзину")}</button>}
+ {!cleanup&&bin?.admin&&<button title={t("Новый анализ в отдельном окне без удаления")} onClick={()=>open("admin-view")}>{t("Анализ от администратора ↗")}</button>}</div>
 }
 type Candidate={key:string,file:string,size:number}
 function SectionRow({title,description,end,click,disabled=false}:{title:string,description:string,end:string,click:()=>void,disabled?:boolean}){
@@ -340,6 +352,7 @@ function Review({mode,records,registry}:{mode:Data["mode"],records:number,regist
  {busy&&<progress/>}<p role="status">{message}</p>
  {Array.from(new Set(items.map(f=>f.category))).map(c=>row(c,items.filter(f=>f.category===c)))}
  {!busy&&!items.length&&<p>{t("Временных файлов старше недели не найдено")}</p>}
+ <BinTools refresh={message} tell={tell} cleanup/>
  <h2>{t("Проверить вручную")}</h2>
  <SectionRow title={t("Остатки программ")} description={t("Записи Windows и найденные папки")} end={String(records)} click={registry}/>
  {row(t("Крупные старые файлы"),large,true)}
@@ -347,39 +360,68 @@ function Review({mode,records,registry}:{mode:Data["mode"],records:number,regist
  {group&&<FileReview {...group} mode={mode} close={()=>show(undefined)} done={s=>{show(undefined);tell(s);scan()}}/>}
  </article>
 }
-function UpdateResults({output,close}:{output:string,close:()=>void}){
- const [query,search]=useState("")
- const lines=output.replace(/\r/g,"").split("\n")
- const sep=lines.findIndex(l=>/^-{5,}/.test(l.trim()))
- const columns=sep>0?Array.from(lines[sep-1].matchAll(/\S+(?: \S+)*/g),m=>m.index!):[]
- const parsed=columns.length>=4?lines.slice(sep+1).map(l=>columns.map((p,i)=>l.slice(p,columns[i+1]).trim())).filter(r=>r.slice(0,4).every(Boolean)):[]
- const [raw,toggle]=useState(!parsed.length)
- const visible=parsed.filter(r=>r.join(" ").toLowerCase().includes(query.toLowerCase()))
- return <DialogFrame cancel={close}><div className="updatesView"><h2>{t("Проверка обновлений")}</h2>
- <p>{t("WinGet · установка не выполняется")}</p>
- {!raw&&<input type="search" placeholder={t("Название или идентификатор")} value={query} onChange={e=>search(e.target.value)}/>}
- <div className="updatesBody">{raw?<pre>{output}</pre>:<table className="reviewTable"><thead><tr><th>{t("Программа")}</th><th>{t("Установлено")}</th><th>{t("Доступно")}</th></tr></thead><tbody>
- {visible.map((r,i)=><tr key={i}><td><b>{r[0]}</b><small>{r[1]}</small></td><td>{r[2]}</td><td><b>{r[3]}</b></td></tr>)}</tbody></table>}</div>
- <div className="actionLine">{!raw&&<span>{t("Найдено ·")} {visible.length}</span>}{!!parsed.length&&<button onClick={()=>toggle(!raw)}>{raw?t("Таблица"):t("Полный вывод")}</button>}<button className="active" onClick={close}>{t("Закрыть")}</button></div></div></DialogFrame>
+function SettingsCard({title,children}:{title?:string,children:React.ReactNode}){
+ return <div className="settingsCard">{title&&<h2>{title}</h2>}{children}</div>
 }
-function AppUpdates({mode}:{mode:Data["mode"]}){
- const [note,tell]=useState("")
- const [checking,check]=useState(false),[updates,result]=useState("")
- async function findUpdates(){
-  check(true)
-  try{result(await request("updates"))}catch{tell(t("Не удалось получить список обновлений"))}
-  finally{check(false)}
- }
- return <>
- {note&&<p role="alert">{note}</p>}
- <SectionRow title={t("Обновления программ")} description={t("По запросу WinGet сверит версии с онлайн-каталогом без установки")} end={checking?t("Проверка…"):t("Проверить")} disabled={checking||mode==="preview"} click={findUpdates}/>
- {checking&&<progress/>}
- {updates&&<UpdateResults output={updates} close={()=>result("")}/>}
- </>
-}
+
 const full="http://127.0.0.1:48763/"
 const repo="https://github.com/SkobelkinZakhar/ClearShelf"
 const release=repo+"/releases/latest/download/"
+function useRelease(helper:string|undefined,displayVersion:string|undefined,snooze:string,postpone:(value:string)=>void){
+ const current=helper||buildVersion
+ const [info,setInfo]=useState<Awaited<ReturnType<typeof latestRelease>>>()
+ const [busy,checking]=useState(false),[failed,fail]=useState(false)
+ const [open,show]=useState(false),[hidden,hide]=useState(false)
+ const active=useRef<AbortController|null>(null)
+ async function check(manual:boolean){
+  if(active.current)return
+  const controller=active.current=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),9000)
+  checking(true);fail(false)
+  try{
+   const result=await latestRelease(controller.signal)
+   if(active.current!==controller)return
+   setInfo(result)
+   if(manual)show(true)
+  }catch{if(manual&&active.current===controller)fail(true)}
+  finally{
+   clearTimeout(timer)
+   if(active.current===controller){active.current=null;checking(false)}
+  }
+ }
+ useEffect(()=>{
+  check(false)
+  return ()=>{active.current?.abort();active.current=null}
+ },[])
+ const newer=info?.newerThan(current)
+ const critical=newer&&info.level==="critical"
+ const important=newer&&info.level==="important"
+ const notice=info&&notification(info,current,snooze)
+ const close=()=>{show(false);if(critical)hide(true)}
+ const title=critical?t("Критическое обновление"):important?t("Важное обновление"):newer?t("Доступно обновление"):t("Обновлений нет")
+ const versions=<p>{web&&!helper?t("Версия сайта"):t("Текущая версия")} · {displayVersion||current}
+  {info&&(open||notice)&&<>　{t("Последний релиз")} · {info.tag}</>}</p>
+ return {
+  settings:<section className="selfUpdate"><div><h2>ClearShelf</h2>{versions}
+   <small>{t("При запуске проверяем важные и критические обновления на GitHub. Загрузка только вручную.")}</small></div>
+   <button disabled={busy} onClick={()=>check(true)}>{busy?"…":t("Проверить обновления")}</button>
+   {failed&&<p role="alert">{t("Не удалось проверить обновления. Повторите позже.")}</p>}</section>,
+  notice:<>
+   {notice==="important"&&!hidden&&!open&&<div className="scan releaseNotice" role="status">
+    <b>{title} · {info.tag}</b><button onClick={()=>show(true)}>{t("Что нового")}</button>
+    <button onClick={()=>{postpone(info.tag+":"+(Date.now()+86400000))}}>{t("Отложить на сутки")}</button></div>}
+   {info&&(open||notice==="critical"&&!hidden)&&<DialogFrame cancel={close}>
+    <h2 className={critical?"criticalRelease":""}>{critical&&"⚠ "}{title} · ClearShelf</h2>
+    {versions}
+    {critical&&<p role="alert" className="caution">{t("Обновите ClearShelf как можно скорее из-за риска для безопасности или совместимости.")}</p>}
+    <h3>{t("Что нового")}</h3>
+    <div className="releaseNotes" tabIndex={0}>{info.notes||t("Описание доступно на GitHub.")}</div>
+    <div className="controls"><button onClick={close}>{t("Закрыть")}</button>
+     <a href={repo+"/releases/tag/"+info.tag} target="_blank" rel="noopener noreferrer">{t("Открыть релиз на GitHub")} ↗</a></div>
+   </DialogFrame>}
+  </>
+ }
+}
 function ProjectLinks(){
  return <section className="projectLinks">
   <h2>{t("О проекте")} · ClearShelf</h2>
@@ -393,7 +435,7 @@ async function webRequest(path:string){
  const [route,query]=path.split("?")
  if(route==="prefs"){
   const prefs={...defaults,...JSON.parse(localStorage.getItem("cs-prefs")||"{}")}
-  if(query){new URLSearchParams(query).forEach((v,k)=>{if(Object.hasOwnProperty.call(defaults,k))prefs[k]=(k==="theme"||k==="language")?v:v==="true"});localStorage.setItem("cs-prefs",JSON.stringify(prefs))}
+  if(query){new URLSearchParams(query).forEach((v,k)=>{if(Object.hasOwnProperty.call(defaults,k))prefs[k]=(k==="snooze"||k==="theme"||k==="language")?v:v==="true"});localStorage.setItem("cs-prefs",JSON.stringify(prefs))}
   return prefs
  }
  if(route==="list")return {mode:"preview",rows:[],errors:0}
@@ -521,7 +563,7 @@ function App({connected}:{connected:()=>void}){
  async function save(next:typeof defaults){
   savingNow(true)
   try{
-   apply(await request("prefs?theme="+next.theme+"&confirm="+next.confirm+"&compact="+next.compact+"&measure="+next.measure+"&icons="+next.icons+"&approximate="+next.approximate+"&denseDisk="+next.denseDisk+"&language="+next.language))
+   apply(await request("prefs?theme="+next.theme+"&confirm="+next.confirm+"&compact="+next.compact+"&measure="+next.measure+"&icons="+next.icons+"&approximate="+next.approximate+"&denseDisk="+next.denseDisk+"&language="+next.language+"&snooze="+encodeURIComponent(next.snooze||"")))
    fail("")
    return true
   }catch{fail(t("Не удалось сохранить настройки."));return false}
@@ -574,6 +616,7 @@ function App({connected}:{connected:()=>void}){
   try{const next=await request("list");paint({});updateSizes({});set(next);return next as Data}catch(e){fail(String(e))}finally{wait(false);scanning(false)}
  }
  useEffect(()=>{if(token||access)reload()},[])
+ const selfUpdate=useRelease(data.appVersion,data.displayVersion,prefs.snooze||"",snooze=>save({...prefs,snooze}))
  const {mode}=data
  const [sizes,updateSizes]=useState<Record<string,number|null>>({})
  useEffect(()=>{
@@ -721,32 +764,42 @@ function App({connected}:{connected:()=>void}){
  <h4>{t("Библиотека")}</h4>
  {[0,1,2,3,4,6,7].map(i=><div key={pages[i]}>{i===3&&<h4>{t("Анализ")}</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===6?7:i}/>{pages[i]}<b>{(!web||access)&&i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom">{page!==5&&languagePicker}<button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title={t("Настройки")}><span aria-hidden="true">⚙</span> {t("Настройки")}</button></div>
- <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?t("Веб-версия"):mode==="demo"?t("Демонстрация"):mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.32.0</small></div></aside>
+ <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?t("Веб-версия"):mode==="demo"?t("Демонстрация"):mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf {data.displayVersion||data.appVersion||buildVersion}</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{t(subtitle)}</small></div>
  {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button onClick={()=>request("browser").then(ok=>{if(!ok)fail(t("Помощник недоступен. Закройте старую копию в трее и запустите ClearShelf снова."))}).catch(e=>fail(String(e)))}>{t("В браузере")} <Glyph n={8}/></button>}</header>
+ {selfUpdate.notice}
  {web&&!!access&&<Connection onChange={connected}/>}{(!web||access)&&<ScanStatus/>}
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" "+t("из")+" "+count.found:t("проверено")+" "+count.visited+" "+t("· найдено")+" "+count.found}</div>:
  active?<div className="scan" role="status"><progress/> {t("Ожидание ·")} {active}</div>:null}
  {error&&<p role="alert">{error}</p>}
  {(!web||access)&&page===3&&<div className="platforms">{[t("Быстрая"),t("Полная"),t("Остатки программ")].map((n,i)=><button key={n} disabled={busy} className={(smart?1:temp?0:2)===i?"active":""} onClick={()=>{select([]);filter(0);setSmart(i===1);setTemp(i!==2)}}>{t(n)}</button>)}</div>} {(!web||access)&&page===4&&<nav>{[t("Этот сеанс"),t("Журнал")].map((n,i)=><button key={n} className={archive===!!i?"on":""} onClick={()=>setArchive(!!i)}>{t(n)}</button>)}</nav>}
  {web&&!access&&page!==5?<article className="welcome"><Connection onChange={connected}/>{page===7&&<iframe title={t("Анализ папки")} className="folderApp" src="./files.html"/>}</article>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
- {!web&&mode==="manage"&&<button onClick={()=>window.dispatchEvent(new Event("portable"))}>{t("Запуск с сайта, ярлык и трей")}</button>}
- <h2>{t("Оформление")}</h2>
+ <div className="settingsGrid">
+ <div className="settingsColumn">
+ <SettingsCard title={t("Оформление")}>
  <label>{t("Язык")} {languagePicker}</label>
  <div className="themes">{["system","light","dark"].map((theme,i)=><button key={theme} disabled={saving} aria-pressed={prefs.theme===theme} onClick={()=>save({...prefs,theme})}><span className={"swatch "+theme}/>{[t("По системе"),t("Светлая"),t("Тёмная")][i]}{prefs.theme===theme?" ✓":""}</button>)}</div>
  <label><input id="compact" type="checkbox" disabled={saving} checked={prefs.compact} onChange={e=>save({...prefs,compact:e.target.checked})}/>{t("Компактные строки списка")}</label>
- <div className="sampleBox"><div className="sampleCaption"><b>{t("Предпросмотр таблицы")}</b><span>{t("Пример · 4 строки")}</span></div>
+ <div className="sampleBox"><div className="sampleCaption"><b>{t("Предпросмотр таблицы")}</b></div>
  <div className="previewTable">{["Aurora Studio","Lumen Photo","Orbit Notes","Pulse Audio"].map((n,i)=><div className="row" key={n}><div><span className="name">{prefs.icons&&<i className={"c"+i}>{n[0]}</i>}<span>{n}<small>{t("Пример · North Labs")}</small></span></span></div><span>{i?"2.0":"4.2"}</span><span>{[t("1,8 ГБ"),t("720 МБ"),t("45 МБ"),t("208 МБ")][i]}</span><span>12.08.2026</span><button disabled className="remove">{t("Удалить")}</button></div>)}</div>
  </div>
- <h2>{t("Анализ и список")}</h2>
+ </SettingsCard>
+ <SettingsCard title={t("Анализ и список")}>
  {(["icons","measure","approximate","denseDisk"] as const).map((field,i)=><label key={field}><input type="checkbox" disabled={saving} checked={prefs[field]} onChange={e=>save({...prefs,[field]:e.target.checked})}/>{[t("Загружать значки программ"),t("Уточнять размеры папок в фоне"),t("Показывать дату создания папки программы, если дата установки неизвестна (≈)"),t("Компактное дерево диска (24 пикселя вместо 34)")][i]}</label>)}
- <h2>{t("Удаление программ")}</h2>
+ </SettingsCard>
+ <SettingsCard title={t("Удаление программ")}>
  <label><input id="confirmation" type="checkbox" disabled={saving} checked={prefs.confirm} onChange={e=>save({...prefs,confirm:e.target.checked})}/>{t("Запрашивать подтверждение перед удалением")}</label>
  <p>{t("Если выключить, кнопка «Удалить» сразу запускает деинсталлятор. Для принудительного удаления и команд с /allusers подтверждение останется.")}</p>
  <p>{t("Очистка реестра, запросы Windows и окна самих программ управляются отдельно.")}</p>
- <button disabled={saving} onClick={()=>save(defaults)}>{t("Вернуть настройки по умолчанию")}</button>
- {(!web||access)&&<AppUpdates mode={mode}/>}
- <ProjectLinks/>
+ </SettingsCard>
+ <SettingsCard> {!web&&mode==="manage"&&<button onClick={()=>window.dispatchEvent(new Event("portable"))}>{t("Запуск с сайта, ярлык и трей")}</button>}
+ <button disabled={saving} onClick={()=>save(defaults)}>{t("Вернуть настройки по умолчанию")}</button></SettingsCard>
+ </div>
+ <div className="settingsColumn">
+ <SettingsCard>{selfUpdate.settings}</SettingsCard>
+ <SettingsCard><ProjectLinks/></SettingsCard>
+ </div>
+ </div>
  </article>:page===4?<article className="history">{archive?past.length?past.map((s,i)=><pre key={i} onContextMenu={e=>context(e,{"Копировать":()=>navigator.clipboard.writeText(s)})}>{s}</pre>):<p>{t("Журнал пока пуст.")}</p>:log.length?log.map((s,i)=><pre key={i} onContextMenu={e=>context(e,{"Копировать":()=>navigator.clipboard.writeText(s)})}>{s}</pre>):<p>{t("В этом сеансе действий пока нет.")}</p>}<button disabled={busy} onClick={resume}>{t("Вернуться к")} {[t("программам"),t("играм"),t("компонентам"),t("очистке")][back.current?.page??0]}</button></article>:<>
  {page===2&&<div className="platforms">{["Все","Windows","Зависимости","Драйверы","Другие"].map(n=><button key={n} className={category===n?"active":""} onClick={()=>{setCategory(n);select([]);search("");filter(0)}}>{t(n)}</button>)}</div>}
  {page===1&&<div className="platforms">{["Все","Steam","Battle.net","Epic Games","GOG","Riot Games","Ubisoft Connect","EA","Xbox","Другие"].map(p=><button key={p} className={p===platform?"active":""} onClick={()=>{source(p);select([]);search("");filter(0)}}>{t(p)}</button>)}</div>}

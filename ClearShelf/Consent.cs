@@ -3,6 +3,29 @@ using System.Windows.Forms;
 
 static class Consent
 {
+    internal static DialogResult AskClose(Form owner,string theme,bool russian,bool connected){
+        bool dark=theme=="dark" || (theme=="system" && Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0);
+        using var form=new Form{Text=owner.Text,Owner=owner,StartPosition=FormStartPosition.CenterParent,
+            ShowInTaskbar=false,MinimizeBox=false,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog,
+            AutoScaleMode=AutoScaleMode.Dpi,ClientSize=new Size(520,175),Font=new Font("Segoe UI",10),
+            BackColor=dark?Color.FromArgb(26,41,57):Color.White,ForeColor=dark?Color.WhiteSmoke:Color.FromArgb(23,46,68)};
+        form.Controls.Add(new Label{Text=russian?"Закрыть ClearShelf?":"Close ClearShelf?",Left=20,Top=16,AutoSize=true,
+            Font=new Font("Segoe UI",15,FontStyle.Bold)});
+        var message=connected
+            ? russian?"При выходе соединение с сайтом завершится. В трее ClearShelf продолжит работу.":"Exiting disconnects the website. ClearShelf stays running when sent to the tray."
+            : russian?"Можно завершить работу или оставить ClearShelf в трее.":"Exit ClearShelf or leave it running in the system tray.";
+        form.Controls.Add(new Label{Text=message,Left=20,Top=52,Width=480,Height=55});
+        Button Add(string text,int left,DialogResult result){
+            var button=new Button{Text=text,Left=left,Top=120,Width=148,Height=36,DialogResult=result,FlatStyle=FlatStyle.Flat};
+            form.Controls.Add(button);
+            return button;
+        }
+        form.AcceptButton=Add(russian?"Выйти полностью":"Exit ClearShelf",20,DialogResult.OK);
+        Add(russian?"Свернуть в трей":"Send to tray",186,DialogResult.Retry);
+        form.CancelButton=Add(russian?"Отмена":"Cancel",352,DialogResult.Cancel);
+        return form.ShowDialog(owner);
+    }
+
     internal static bool Ask(string title,string text,string label,string theme,Icon? icon){
         bool dark=theme=="dark" || (theme=="system" && Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0);
         Color bg=dark?Color.FromArgb(26,41,57):Color.White;

@@ -42,3 +42,15 @@ scoop install clearshelf/clearshelf
 ## Verify a download
 
 Windows builds are unsigned. Compare the output of Get-FileHash .\ClearShelf.exe -Algorithm SHA256 with SHA256SUMS.txt from the same release. A matching hash checks file integrity. ClearShelf code is [MIT](ClearShelf/LICENSE). Bundled BCU code retains its [Apache 2.0 license](Licence.txt) and [notices](NOTICE).
+
+## ClearShelf update checks
+
+At startup the web and Windows interfaces request the latest stable release from GitHub without sending the app version, local session token or software inventory. GitHub receives the network request, including the IP address. Settings lets you check manually. Downloads always require user action.
+
+Start the GitHub release body (`RELEASE.md`) with one of these comments on its own line.
+
+- `<!-- clearshelf-update: normal -->` (default when absent) — manual checks only.
+- `<!-- clearshelf-update: important -->` — dismissible notice with a 24-hour reminder for this version.
+- `<!-- clearshelf-update: critical -->` — startup warning. Immediately follow the comment with a plain-text description of the security or compatibility issue, affected versions and recommended action, then the changelog.
+
+Use stable tags like `v0.32.0`. Keep `buildVersion` in `ClearShelf/updates.ts` aligned with the project version. Only the latest stable release is checked. Carry forward unresolved warnings when publishing a subsequent release.

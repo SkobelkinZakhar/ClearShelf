@@ -273,3 +273,59 @@ aside .toolsBottom{flex-direction:column;align-items:stretch}aside .languagePick
 .projectLinks a{color:inherit;text-decoration:none;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-weight:600}
 .projectLinks a:hover,.projectLinks a:focus-visible{background:#10b79821;border-color:var(--green)}
 .projectLinks small{display:block;color:var(--muted);margin:12px 0;line-height:1.5}
+
+.preferences .selfUpdate{display:flex;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid var(--line);margin-top:24px;padding-top:20px}
+.selfUpdate>div{flex:1 1 270px}
+.selfUpdate small{color:var(--muted);line-height:1.5}
+.releaseNotice{flex-wrap:wrap}
+.releaseNotice b{margin-right:auto}
+.releaseNotes{white-space:pre-wrap;overflow:auto;max-height:35vh;line-height:1.55;margin-bottom:18px}
+.criticalRelease{border-left:4px solid #e45838;padding-left:10px}
+.shade .controls a{color:var(--green);font-weight:600}
+
+main article.preferences{padding:4px 4px 20px;background:transparent}
+.settingsGrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;max-width:1180px}
+.settingsColumn{display:grid;align-content:start;gap:16px;min-width:0}
+.settingsCard{padding:clamp(14px,2vw,22px);border:1px solid var(--line);border-radius:14px;background:#64748b0b;min-width:0}
+.settingsCard h2{margin-bottom:12px}
+.settingsCard label{font-weight:500;min-height:42px}
+.settingsCard label input{flex-shrink:0}
+.settingsCard label+label{border-top:1px solid var(--line)}
+.settingsCard p{color:var(--muted);line-height:1.55}
+.settingsCard .themes{margin:8px 0}
+.settingsCard .themes button{flex:1;min-width:85px}
+.settingsCard .sampleBox{margin:10px 0 0;padding:12px;background:#64748b0b;border-radius:10px}
+.settingsCard .sampleCaption b{font-size:13px;color:var(--muted)}
+.settingsCard .previewTable .row{min-width:0;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.settingsCard .previewTable .row>span:not(:nth-child(3)),.settingsCard .previewTable .row>button{display:none}
+.settingsCard .previewTable .row>span:nth-child(3){display:block}
+.settingsCard .projectLinks,.preferences .settingsCard .selfUpdate{margin:0;padding:0;border:0}
+.settingsCard .projectLinks small{margin-bottom:0}
+.settingsCard .selfUpdate{align-items:flex-start}
+.settingsCard .selfUpdate>div{flex-basis:100%}
+.settingsCard>button{margin-top:8px}
+@media(max-width:1050px){
+ .settingsGrid{grid-template-columns:minmax(0,1fr)}
+ .settingsColumn:last-child{grid-row:1}
+}
+
+main .row .name{min-height:54px;padding-block:9px}
+.compact main .row .name{min-height:40px;padding-block:4px}
+
+.settingsCard{display:grid;align-content:start;gap:12px}
+.settingsCard h2,.settingsCard p,.settingsCard .themes,.settingsCard .sampleBox{margin:0}
+.settingsCard label{padding-block:5px}
+.settingsCard label:has(select){justify-content:space-between;flex-wrap:wrap}
+.settingsCard .themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.settingsCard .swatch{max-width:100%}
+.settingsCard .projectLinks{display:grid;gap:12px}
+.settingsCard .projectLinks small{margin:0}
+.settingsCard>button:not(.sectionRow){justify-self:start;margin:0}
+.preferences .settingsCard .selfUpdate{gap:14px}
+@media(min-width:1051px){
+ .settingsGrid{grid-template-columns:minmax(0,1.35fr) minmax(290px,1fr)}
+}
+
+main article.preferences{min-width:0;overflow-y:auto;overflow-x:hidden}
+.settingsGrid{padding-right:8px}
+.settingsCard .projectLinks a{max-width:100%;overflow-wrap:anywhere}

@@ -1,18 +1,7 @@
-[Скачать ClearShelf.exe для Windows x64](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.32.0/ClearShelf.exe) · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.32.0/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/)
+<!-- clearshelf-update: normal -->
 
-- Английский при первом запуске. Выбор языка сохраняется. Проверка обновлений программ теперь в настройках.
-- В настройках появился раздел «О проекте». Оттуда можно открыть репозиторий, сообщить об ошибке или предложить улучшение.
-- Переключатель языка в боковой панели. Добавлен частичный перевод на упрощённый китайский.
-- Значки Microsoft Store и Xbox загружаются через Windows. Обновлён значок ClearShelf для панели задач и трея.
-- Откройте скачанный EXE один раз. Он автоматически настраивает запуск с сайта для текущего пользователя Windows. Можно отключить в настройках.
-- Исправлен аварийный выход при проверке настроек Windows. Обновите старую копию, даже если пользуетесь только сайтом.
-- Повторный запуск возвращает окно из трея. Скрытая копия больше не загружает список программ параллельно с сайтом.
-- Автовыбор языка и первые переводы основных элементов на английский, немецкий, французский и испанский. Часть сообщений остаётся на русском.
-- При обновлении страницы подтвердите доступ заново. Повторно запускать EXE не нужно.
-- Установщик добавляет ярлыки и запуск из браузера. Если не хватает компонентов .NET 8, он предложит скачать их у Microsoft.
-- Кнопка «В браузере» открывает сайт ClearShelf. Подключение на 15 минут даёт доступ к списку программ, путям файлов, размерам папок и истории.
-- Удаление и очистку из браузера нужно подтвердить на компьютере. Окно подтверждения появляется поверх других окон.
-
-Для портативной версии требуются .NET Desktop Runtime 8 и ASP.NET Core Runtime 8 x64. Сборки не подписаны.
-
-Linux и macOS поддерживают просмотр приложений и анализ папок. Распакуйте архив своей архитектуры и запустите ./ClearShelf с ASP.NET Core Runtime 8.
+- ClearShelf checks for new versions. Important releases can be postponed for a day, and critical releases display a startup warning. Downloads are manual.
+- Reorganized Settings and made compact list rows the default.
+- Windows now offers a choice between exiting completely and leaving ClearShelf in the system tray.
+- Full Cleanup can empty the Windows Recycle Bin after confirmation.
+- The desktop window waits for the interface to load before appearing.

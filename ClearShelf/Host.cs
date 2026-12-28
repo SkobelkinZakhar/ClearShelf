@@ -12,6 +12,8 @@ sealed class Host : Form
     struct BinInfo { public int Length; public long Size,Count; }
     [System.Runtime.InteropServices.DllImport("shell32.dll",ExactSpelling=true,CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
     static extern int SHQueryRecycleBinW(string? root,ref BinInfo info);
+    [System.Runtime.InteropServices.DllImport("Shell32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int SHEmptyRecycleBinW(IntPtr window,string? root,uint flags);
     readonly WebApplication server;
     readonly string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     readonly IComputer computer;
@@ -46,18 +48,26 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.32.0";
+        Text = "ClearShelf "+DisplayVersion;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
-        if(smoke || browser){Opacity=0; ShowInTaskbar=false;}
+        Opacity=0;
+        if(smoke || browser)ShowInTaskbar=false;
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath=AppContext.BaseDirectory });
         builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Loopback,0));
         server=builder.Build();
         server.Run(Respond);
         FormClosing += (_,e)=>{
             if(running){e.Cancel=true;return;}
-            if(browserOpened && e.CloseReason==CloseReason.UserClosing && Controls.OfType<WebView2>().FirstOrDefault() is {} view){
+            if(!exitRequested && (browserOpened || !smoke && computer is not Demo) && e.CloseReason==CloseReason.UserClosing && Controls.OfType<WebView2>().FirstOrDefault() is {} view){
+                if(!smoke){
+                    var choice=Consent.AskClose(this,prefs.Theme,prefs.Language=="ru" ||
+                        prefs.Language=="auto" && System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru",bridgeReady);
+                    if(choice==DialogResult.OK)return;
+                    e.Cancel=true;
+                    if(choice!=DialogResult.Retry)return;
+                }
                 e.Cancel=true;
                 browserOpened=false;
                 BeginInvoke(new Action(()=>{if(smoke){Controls.Remove(view);view.Dispose();}Browser(false);}));
@@ -66,8 +76,13 @@ sealed class Host : Form
         WebApplication? bridge=null;
         RegisteredWaitHandle? listener=null;
         if(manage && pc is not Demo)integration=new Integration();
-        var loading=new Label { Dock=DockStyle.Fill, Text="ClearShelf   ·   Запуск…",TextAlign=ContentAlignment.MiddleCenter,
-            Font=new Font("Segoe UI",15),BackColor=Color.FromArgb(20,38,58),ForeColor=Color.White };
+        var loading=new Label { Dock=DockStyle.Fill, Text="",TextAlign=ContentAlignment.MiddleCenter,
+            Font=new Font("Segoe UI",15),BackColor=BackColor,ForeColor=ForeColor };
+        bool dark=prefs.Theme=="dark" || prefs.Theme=="system" &&
+            Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0;
+        loading.BackColor=BackColor=dark?Color.FromArgb(17,26,38):Color.FromArgb(248,250,252);
+        loading.ForeColor=dark?Color.WhiteSmoke:Color.FromArgb(27,48,69);
+
         Controls.Add(loading);
         Resize += (_,_)=>{
             if(WindowState==FormWindowState.Minimized && Visible && integration?.Tray==true)Browser(false);
@@ -105,7 +120,8 @@ sealed class Host : Form
                 };
                 view.NavigationCompleted+=(_,e)=>{
                     if(e.IsSuccess){loading.Visible=false;view.BringToFront();}
-                    else {loading.Text="Не удалось загрузить интерфейс. Нажмите, чтобы повторить.";loading.BringToFront();}
+                    if(!smoke && Visible && ShowInTaskbar)Opacity=1;
+                    if(!e.IsSuccess){loading.Text="Не удалось загрузить интерфейс. Нажмите, чтобы повторить.";loading.BringToFront();}
                 };
                 loading.Click+=(_,_)=>{if(view.CoreWebView2!=null){view.BringToFront();view.Reload();}};
                 if(smoke){
@@ -343,7 +359,10 @@ sealed class Host : Form
     Integration? integration;
     internal static bool IsProjectLink(string uri){
         const string repo="https://github.com/SkobelkinZakhar/ClearShelf";
-        return uri==repo || uri==repo+"/issues/new?template=bug.md" || uri==repo+"/issues/new?template=idea.md";
+        const string releasePrefix=repo+"/releases/tag/";
+        return (uri.StartsWith(releasePrefix,StringComparison.Ordinal) &&
+            System.Text.RegularExpressions.Regex.IsMatch(uri[releasePrefix.Length..],@"\Av?[0-9]{1,9}(\.[0-9]{1,9}){1,2}\z")) ||
+            uri==repo || uri==repo+"/issues/new?template=bug.md" || uri==repo+"/issues/new?template=idea.md";
     }
 
     readonly bool startupFixture;
@@ -359,12 +378,16 @@ sealed class Host : Form
             LoadDesktop(view);
             WindowState=FormWindowState.Normal;ShowInTaskbar=true;Opacity=1;Show();browserOpened=true;
         }
+        if(tray!=null)tray.Visible=false;
         WindowState=FormWindowState.Normal;Show();TopMost=true;Activate();TopMost=false;
     }
     void Open(){
         try{Process.Start(new ProcessStartInfo(manage && computer is not Demo ? "https://skobelkinzakhar.github.io/ClearShelf/#connect" : Link){UseShellExecute=true});}
         catch(System.ComponentModel.Win32Exception){ MessageBox.Show(this,"Браузер не открылся. Проверьте браузер по умолчанию или скопируйте ссылку через значок в трее."); }
     }
+    static readonly Version AppVersion=typeof(Host).Assembly.GetName().Version!;
+    static string DisplayVersion=>AppVersion.ToString(3)+(AppVersion.Revision>0?$" · TEST {AppVersion.Revision:D3}":"");
+    bool exitRequested;
     NotifyIcon? tray;
     ContextMenuStrip? trayMenu;
     volatile bool browserLoaded;
@@ -385,9 +408,9 @@ sealed class Host : Form
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Завершить работу",null,(_,_)=>{
             if(running)tray?.ShowBalloonTip(2500,"ClearShelf","Дождитесь завершения операции.",ToolTipIcon.Info);
-            else {browserOpened=false;Close();}
+            else {exitRequested=true;Close();}
         });
-        tray=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="ClearShelf · локальный помощник",ContextMenuStrip=trayMenu,Visible=true};
+        tray=new NotifyIcon{Icon=Icon??SystemIcons.Application,Text="ClearShelf "+DisplayVersion,ContextMenuStrip=trayMenu,Visible=true};
         tray.DoubleClick+=(_,_)=>{if(Controls.OfType<WebView2>().Any())BringBack();else Open();};
         if(launch)Open();
         if(computer is Demo && Environment.GetEnvironmentVariable("CS_BROWSER_TEST")=="1"){
@@ -402,7 +425,7 @@ sealed class Host : Form
         var r=c.Request;
         var res=c.Response;
         res.Headers.CacheControl="no-store";
-        res.Headers["Content-Security-Policy"]="default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+        res.Headers["Content-Security-Policy"]="default-src 'self'; connect-src 'self' https://api.github.com/repos/SkobelkinZakhar/ClearShelf/releases/latest; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
         res.Headers["Referrer-Policy"]="no-referrer";
         if ("http://"+r.Host.Value!=origin) {res.StatusCode=403;return;}
         string path=r.Path.Value??"";
@@ -430,7 +453,15 @@ sealed class Host : Form
         if(path=="/bin-info"){
             var info=new BinInfo{Length=System.Runtime.InteropServices.Marshal.SizeOf<BinInfo>()};
             bool ok=computer is Demo || SHQueryRecycleBinW(null,ref info)==0;
-            await res.WriteAsJsonAsync(new{ok,count=info.Count,size=info.Size,admin=!remote && manage && computer is not Demo});
+            await res.WriteAsJsonAsync(new{ok,count=info.Count,size=info.Size,canEmpty=!remote && manage && computer is not Demo,admin=!remote && manage && computer is not Demo});
+            return;
+        }
+        if(path=="/bin-empty"){
+            if(remote || !manage || computer is Demo){res.StatusCode=403;return;}
+            if(!Approve("Очистить корзину?", "Все элементы корзины будут удалены без возможности восстановления.", "Очистить корзину")){
+                await res.WriteAsJsonAsync("cancelled");return;
+            }
+            await res.WriteAsJsonAsync(SHEmptyRecycleBinW(IntPtr.Zero,null,7)==0?"done":"failed");
             return;
         }
         if(path is "/bin-open" or "/admin-view"){
@@ -496,7 +527,7 @@ sealed class Host : Form
             {
                 if(r.Query.ContainsKey("theme"))
                 {
-                    var next=new Preferences(r.Query["theme"].ToString(),r.Query["confirm"]!="false",r.Query["compact"]=="true",r.Query["measure"]!="false",r.Query["icons"]!="false",r.Query["approximate"]!="false",r.Query["denseDisk"]!="false",r.Query["language"].FirstOrDefault()??"en");
+                    var next=new Preferences(r.Query["theme"].ToString(),r.Query["confirm"]!="false",r.Query["compact"]=="true",r.Query["measure"]!="false",r.Query["icons"]!="false",r.Query["approximate"]!="false",r.Query["denseDisk"]!="false",r.Query["language"].FirstOrDefault()??"en",r.Query["snooze"].ToString());
                     if(!next.Valid){res.StatusCode=400;return;}
                     if(computer is not Demo)
                     {
@@ -628,7 +659,7 @@ sealed class Host : Form
                 }
                 inventory.Clear();
                 foreach(var pair in fresh) inventory.TryAdd(pair.Key,pair.Value);
-                await res.WriteAsJsonAsync(new {mode=computer is Demo?"demo":manage?"manage":"preview",errors,rows=output});
+                await res.WriteAsJsonAsync(new {appVersion=AppVersion.ToString(3),displayVersion=DisplayVersion,mode=computer is Demo?"demo":manage?"manage":"preview",errors,rows=output});
             }
             else if(path=="/details" && inventory.TryGetValue(r.Query["key"].ToString(),out var entry))
             {
