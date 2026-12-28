@@ -1,4 +1,4 @@
-[English](README.md)
+[English](README.md) · **Русский**
 
 # <img src="site/logo.svg" width="32" alt=""> ClearShelf
 

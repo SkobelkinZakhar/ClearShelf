@@ -1,5 +1,6 @@
-[Скачать ClearShelf.exe для Windows x64](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.0/ClearShelf.exe) · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.0/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/)
+[Скачать ClearShelf.exe для Windows x64](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.1/ClearShelf.exe) · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.31.1/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/)
 
+- Значки Microsoft Store и Xbox загружаются через Windows. Обновлён значок ClearShelf для панели задач и трея.
 - Откройте скачанный EXE один раз. Он автоматически настраивает запуск с сайта для текущего пользователя Windows. Можно отключить в настройках.
 - Исправлен аварийный выход при проверке настроек Windows. Обновите старую копию, даже если пользуетесь только сайтом.
 - Повторный запуск возвращает окно из трея. Скрытая копия больше не загружает список программ параллельно с сайтом.

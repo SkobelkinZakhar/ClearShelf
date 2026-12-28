@@ -14,6 +14,8 @@ static class Checks
            Integration.ShouldRegister(true,"\"other.exe\" --site",exe,null,false) ||
            !Integration.ShouldRegister(true,"\"old.exe\" --site",exe,"old.exe",false) ||
            Integration.ShouldRegister(true,$"\"{exe}\" --site",exe,null,false))return 107;
+        if(Artwork.StorePath("Test.App_abc123!Main")!=@"shell:AppsFolder\Test.App_abc123!Main" ||
+           Artwork.StorePath(@"Test_abc!..\file")!=null || Artwork.StorePath("")!=null)return 108;
         var off=new Choices(false,false,false);
         var on=new Choices(true,true,true);
         var changes=new List<bool>();

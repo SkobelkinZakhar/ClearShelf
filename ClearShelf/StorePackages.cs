@@ -4,7 +4,7 @@ using System.Text.Json;
 
 static class StorePackages
 {
-    sealed record Row(string Name,string FullName,string Publisher,string Version,string Folder,bool Game);
+    sealed record Row(string Name,string FullName,string Publisher,string Version,string Folder,bool Game,string AppId);
     public static async Task<string> Remove(Package item)
     {
         try{
@@ -40,7 +40,7 @@ static class StorePackages
             $names=@{}
             Get-StartApps | ForEach-Object {
                 $family=($_.AppID -split '!',2)
-                if($family.Length -eq 2 -and !$names.ContainsKey($family[0])){$names[$family[0]]=$_.Name}
+                if($family.Length -eq 2 -and !$names.ContainsKey($family[0])){$names[$family[0]]=$_}
             }
             $rows=@(Get-AppxPackage -PackageTypeFilter Main | Where-Object {!$_.IsFramework -and !$_.IsResourcePackage} | ForEach-Object {
                 $label=$names[$_.PackageFamilyName]
@@ -49,7 +49,7 @@ static class StorePackages
                    $_.Name -match $inbox -or $_.InstallLocation -like "$env:windir\*"){return}
                 $game=$_.InstallLocation -match '\\XboxGames\\' -or
                     ($_.InstallLocation -and [IO.File]::Exists((Join-Path $_.InstallLocation 'MicrosoftGame.config')))
-                [pscustomobject]@{Name=$label;FullName=$_.PackageFullName;Publisher=$_.Publisher;Version=[string]$_.Version;Folder=$_.InstallLocation;Game=[bool]$game}
+                [pscustomobject]@{Name=$label.Name;AppId=$label.AppID;FullName=$_.PackageFullName;Publisher=$_.Publisher;Version=[string]$_.Version;Folder=$_.InstallLocation;Game=[bool]$game}
             })
             ConvertTo-Json -InputObject $rows -Compress
             """;
@@ -71,7 +71,7 @@ static class StorePackages
             if(process.ExitCode!=0)throw new IOException("AppX");
             return (JsonSerializer.Deserialize<Row[]>(await output)??[]).Select(row=>new Package(
                 "AppX/"+row.FullName,row.Name,row.Publisher,row.Version,"Пользователь",0,"",row.Folder??"","",false,
-                row.Game?"StoreGame":"Store")).ToList();
+                row.Game?"StoreGame":"Store",row.AppId??"")).ToList();
         }catch(OperationCanceledException){
             try{if(!process.HasExited)process.Kill();}catch(InvalidOperationException){}
             throw;
