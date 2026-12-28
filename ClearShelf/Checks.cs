@@ -8,6 +8,12 @@ static class Checks
            !Integration.Matches($"\"{exe.ToUpperInvariant()}\" --manage",exe) ||
            Integration.Matches($"\"{exe}\" --site extra",exe) ||
            Integration.Matches("\"other.exe\" --site",exe))return 106;
+        if(!Integration.ShouldRegister(null,null,exe,null,false) ||
+           Integration.ShouldRegister(false,null,exe,null,false) ||
+           Integration.ShouldRegister(null,null,exe,null,true) ||
+           Integration.ShouldRegister(true,"\"other.exe\" --site",exe,null,false) ||
+           !Integration.ShouldRegister(true,"\"old.exe\" --site",exe,"old.exe",false) ||
+           Integration.ShouldRegister(true,$"\"{exe}\" --site",exe,null,false))return 107;
         var off=new Choices(false,false,false);
         var on=new Choices(true,true,true);
         var changes=new List<bool>();

@@ -18,7 +18,7 @@ Choose the installer if you need help getting the required .NET 8 runtimes. Wind
 
 ## Use ClearShelf in your browser
 
-Open the EXE once and enable website launch in Settings. After upgrading a portable copy, save that setting again. The website can then start ClearShelf in the Windows tray. Approve the 15-minute connection on your PC. Removal still needs local confirmation.
+Open the EXE once. ClearShelf automatically sets up website launch in the Windows tray. You can turn it off in Settings. Approve the 15-minute connection on your PC. Removal still needs local confirmation.
 
 Without the app, you can analyze a folder you choose in the browser.
 

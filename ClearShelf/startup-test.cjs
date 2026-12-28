@@ -14,10 +14,22 @@ async function exercise(){
   for(let i=0;i<80;i++){if(f())return;await sleep(50)}
   throw Error(label+' '+window.failure+' '+document.body.innerText.slice(0,350))
  }
- await until(()=>find('.launch'),'no startup action')
- find('.launch').click()
+ if(window.reloading){
+  await until(()=>find('.connectCard button.active')?.innerText.includes('снова'),'reload')
+  if(find('.connected'))throw Error('reused session')
+  window.allowed=true
+  find('.connectCard button.active').click()
+  await until(()=>find('.connected.ready'),'reconnect')
+  return 'PASS'
+ }
+ await until(()=>find('a[href^="clearshelf:"]'),'no startup action')
+ find('a[href^="clearshelf:"]').click()
  await until(()=>find('.connectCard progress'),'no waiting state')
- await sleep(13000)
+ if(!find('a[download],a[href$=".exe"]'))throw Error("missing alternative download")
+ find('.connectCard button').click()
+ await until(()=>!find('.connectCard progress'),'cancel launch')
+ find('a[href^="clearshelf:"]').click()
+ await sleep(7900)
  await until(()=>find('[role=alert]')&&!find('.connected'),'timeout')
  window.answer=true
  window.dispatchEvent(new Event('focus'))
@@ -27,18 +39,25 @@ async function exercise(){
  window.allowed=true
  find('.connectCard button.active').click()
  await until(()=>find('.connected.ready'),'session')
+ find('.toolsBottom button').click()
+ await until(()=>find('.previewTable'),'settings')
+ find('aside button').click()
+ await until(()=>find('.connected.ready'),'return')
  window.answer=false
  window.dispatchEvent(new Event('focus'))
  await until(()=>find('.connected.offline'),'stale session')
- return 'PASS'
+ location.reload()
+ return new Promise(()=>{})
 }
 fs.writeFileSync(html,`<!doctype html><meta charset="utf-8"><div id="root"></div><script>
+window.reloading=performance.getEntriesByType('navigation')[0]?.type==='reload'
+window.answer=window.reloading
 window.onerror=(msg,url,line,col,error)=>window.failure=String(error?.stack||msg).slice(0,260)
 document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()})
 window.fetch=async url=>{
  if(!window.answer)throw Error('offline')
  const route=new URL(url).pathname
- if(route==='/status')return new Response('ClearShelf 0.30')
+ if(route==='/status')return new Response('ClearShelf 0.31')
  if(route==='/connect')return new Response('A'.repeat(64),{status:window.allowed?200:403})
  if(route==='/progress')return Response.json({visited:5})
  if(route==='/disk-progress')return Response.json([])
