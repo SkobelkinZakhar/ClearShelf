@@ -232,3 +232,36 @@ aside strong>img{background:transparent;padding:0}
 .portableChoices label{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:10px;background:#8198ad14;cursor:pointer}
 .portableChoices label:hover{background:#10b9a31a}
 .portableChoices small{display:block;opacity:.8;margin-top:4px;line-height:1.45}
+
+.welcome .connectCard{background:transparent;padding:24px 12px;width:min(510px,100%);flex:none}
+.connectCard h2{font-size:24px;margin:16px 0 10px}
+.connectCard>p{margin-bottom:22px;max-width:410px}
+.connectCard .secondary,.connectCard .active,.connectCard .launch{padding:11px 16px;border-radius:9px;text-decoration:none}
+.connectCard .secondary{background:#15968816}
+.connectCard details{margin:22px auto 0;max-width:415px;text-align:left;font-size:13px}
+.connectCard summary{cursor:pointer;text-align:center;color:var(--muted)}
+.connectCard details p{margin:12px 0}
+.connectCard .connectionLinks{margin-top:12px;font-size:13px;gap:18px}
+.connectionLinks button{padding:6px 0;border:none;background:transparent;color:var(--muted)}
+.connectCard progress{width:180px;accent-color:var(--green)}
+.connectCard p[role=alert]{margin:16px auto;padding:10px;background:#d993221a;color:inherit;border-radius:9px}
+.connected:not(.ready) span{color:var(--muted)}
+.connectCard a.launch:hover{background:#06685b}
+
+@media(min-width:701px) and (max-height:740px){
+ aside{padding-block:14px 8px;gap:3px;scrollbar-width:thin}
+ aside h4{margin:13px 10px 6px}
+ aside button{padding-block:9px}
+ aside .bottom{padding-block:6px 0}
+ .toolsBottom{padding-top:5px}
+}
+@media(min-width:701px) and (max-height:575px){
+ aside{padding-block:8px;gap:1px}
+ aside button{padding-block:6px}
+ aside h4{margin-block:7px 4px}
+}
+[data-theme=dark] main article.welcome{background:transparent}
+.connectCard details{border:none;background:none;padding:0}
+.connectCard summary{display:block;list-style:none}
+
+[data-theme=dark] .connectionLinks button{background:transparent;padding-inline:8px}

@@ -1,0 +1,55 @@
+// Run after npm run build. All requests and protocol launches stay in this fixture.
+const fs = require('node:fs')
+const path = require('node:path')
+const {spawnSync} = require('node:child_process')
+process.chdir(__dirname)
+const dir = path.resolve('bin', 'startup-test')
+fs.mkdirSync(dir,{recursive:true})
+const html = path.join(dir,'index.html')
+const edge = path.join(process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe')
+async function exercise(){
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+ const find=s=>document.querySelector(s)
+ async function until(f,label){
+  for(let i=0;i<80;i++){if(f())return;await sleep(50)}
+  throw Error(label+' '+window.failure+' '+document.body.innerText.slice(0,350))
+ }
+ await until(()=>find('.launch'),'no startup action')
+ find('.launch').click()
+ await until(()=>find('.connectCard progress'),'no waiting state')
+ await sleep(13000)
+ await until(()=>find('[role=alert]')&&!find('.connected'),'timeout')
+ window.answer=true
+ window.dispatchEvent(new Event('focus'))
+ await until(()=>find('.connectCard button.active'),'no connect')
+ find('.connectCard button.active').click()
+ await until(()=>find('[role=alert]')?.innerText.includes('отменено'),'decline')
+ window.allowed=true
+ find('.connectCard button.active').click()
+ await until(()=>find('.connected.ready'),'session')
+ window.answer=false
+ window.dispatchEvent(new Event('focus'))
+ await until(()=>find('.connected.offline'),'stale session')
+ return 'PASS'
+}
+fs.writeFileSync(html,`<!doctype html><meta charset="utf-8"><div id="root"></div><script>
+window.onerror=(msg,url,line,col,error)=>window.failure=String(error?.stack||msg).slice(0,260)
+document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()})
+window.fetch=async url=>{
+ if(!window.answer)throw Error('offline')
+ const route=new URL(url).pathname
+ if(route==='/status')return new Response('ClearShelf 0.30')
+ if(route==='/connect')return new Response('A'.repeat(64),{status:window.allowed?200:403})
+ if(route==='/progress')return Response.json({visited:5})
+ if(route==='/disk-progress')return Response.json([])
+ if(route==='/list')return Response.json({mode:'manage',rows:[],errors:0})
+ return Response.json({})
+}
+</script><script src="../../public/app.js"></script>
+<script>(${exercise})().then(v=>document.title=v,e=>document.title=e.message)</script>`)
+const args=['--headless','--disable-gpu','--no-first-run','--disable-background-networking',
+ '--user-data-dir='+path.join(dir,'profile'),'--virtual-time-budget=30000','--dump-dom',require('node:url').pathToFileURL(html).href]
+const run=spawnSync(edge,args,{encoding:'utf8',timeout:45000,windowsHide:true})
+const result=run.stdout?.match(/<title>(.*?)<\/title>/s)?.[1]
+console.log(result||run.error||run.stderr.slice(-500))
+if(result!=='PASS')process.exitCode=1
