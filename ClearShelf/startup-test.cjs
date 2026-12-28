@@ -41,6 +41,9 @@ async function exercise(){
  await until(()=>find('.connected.ready'),'session')
  find('.toolsBottom button').click()
  await until(()=>find('.previewTable'),'settings')
+ const links=[...document.querySelectorAll('.projectLinks a')]
+ const paths=['','/issues/new?template=bug.md','/issues/new?template=idea.md']
+ if(links.length!==3||links.some((a,i)=>a.href!=='https://github.com/SkobelkinZakhar/ClearShelf'+paths[i]||a.target!=='_blank'||!a.relList.contains('noreferrer')))throw Error('project links')
  for(const code of ['zh','de','es','fr','en','ru']){
   const picker=find('.languagePicker')
   picker.value=code

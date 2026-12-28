@@ -16,6 +16,10 @@ static class Checks
            Integration.ShouldRegister(true,$"\"{exe}\" --site",exe,null,false))return 107;
         if(Artwork.StorePath("Test.App_abc123!Main")!=@"shell:AppsFolder\Test.App_abc123!Main" ||
            Artwork.StorePath(@"Test_abc!..\file")!=null || Artwork.StorePath("")!=null)return 108;
+        const string project="https://github.com/SkobelkinZakhar/ClearShelf";
+        if(!Host.IsProjectLink(project) || !Host.IsProjectLink(project+"/issues/new?template=bug.md") ||
+           !Host.IsProjectLink(project+"/issues/new?template=idea.md") || Host.IsProjectLink(project+"/other") ||
+           Host.IsProjectLink(project+"/issues/new?template=bug.md&body=data"))return 109;
         var off=new Choices(false,false,false);
         var on=new Choices(true,true,true);
         var changes=new List<bool>();
