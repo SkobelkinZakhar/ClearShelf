@@ -26,11 +26,11 @@ static class SiteBridge
             h["Access-Control-Allow-Private-Network"]="true";
             h.CacheControl="no-store";
             if(r.Method=="OPTIONS"){c.Response.StatusCode=204;return;}
-            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.30");return;}
+            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.31");return;}
             if(dispatch!=null && approve!=null && r.Method=="POST" && r.Path=="/connect" && r.Headers["X-ClearShelf"]=="1"){
                 if(!await prompt.WaitAsync(0)){c.Response.StatusCode=409;return;}
                 try{
-                    if(!approve()){c.Response.StatusCode=403;return;}
+                    if(c.RequestAborted.IsCancellationRequested || !approve() || c.RequestAborted.IsCancellationRequested){c.Response.StatusCode=403;return;}
                     var key=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                     grant="Bearer "+key;
                     expires=Environment.TickCount64+900000;

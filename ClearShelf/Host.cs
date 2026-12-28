@@ -46,7 +46,7 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.30.0";
+        Text = "ClearShelf 0.31.0";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -122,10 +122,17 @@ sealed class Host : Form
                     {
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length")!="5") continue;
-                        if(await view.ExecuteScriptAsync("document.querySelectorAll('dialog[open] .portableChoices input:not(:checked)').length")!="3") continue;
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('dialog[open] .portableChoices input:not(:checked)').length")!="2") continue;
                         await view.ExecuteScriptAsync("document.querySelector('dialog[open] .actionLine button').click()");
                         await Task.Delay(300);
                         if(await view.ExecuteScriptAsync("!!document.querySelector('dialog[open]')")!="false")break;
+                        for(int pass=0;pass<3;pass++){
+                            await view.ExecuteScriptAsync("document.querySelector('.toolsBottom button').click()");
+                            await Task.Delay(150);
+                            if(await view.ExecuteScriptAsync("document.querySelectorAll('.previewTable .row').length")!="4"){Close();return;}
+                            await view.ExecuteScriptAsync("document.querySelector('aside button').click()");
+                            await Task.Delay(150);
+                        }
                         if(disk.Summary() is not object[] {Length:2})break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
                         await Task.Delay(350);
@@ -511,7 +518,7 @@ sealed class Host : Form
         if(path=="/integration"){
             if(remote || !HttpMethods.IsPost(r.Method)){res.StatusCode=403;return;}
             if(startupFixture && computer is Demo){
-                await res.WriteAsJsonAsync(new { first=!r.Query.ContainsKey("skip"),moved=false,options=new Choices(false,false,false) });
+                await res.WriteAsJsonAsync(new { first=!r.Query.ContainsKey("skip"),moved=false,options=new Choices(true,false,false) });
                 return;
             }
             if(!manage || computer is Demo){await res.WriteAsJsonAsync(new{disabled=true});return;}

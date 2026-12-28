@@ -397,7 +397,7 @@ function Connection({onChange}:{onChange:()=>void}){
  const [state,set]=useState("checking"),[pending,lock]=useState(false),[error,tell]=useState("")
  const windows=/Win/.test(navigator.platform)
  const download=windows?"ClearShelf.exe":/Mac/.test(navigator.platform)?"ClearShelf-osx-arm64.tar.gz":"ClearShelf-linux-x64.tar.gz"
- const seq=useRef(0),deadline=useRef(0)
+ const seq=useRef(0)
  const [waiting,wait]=useState(false)
  async function probe(){
   const id=++seq.current
@@ -407,24 +407,27 @@ function Connection({onChange}:{onChange:()=>void}){
    const r=await fetch(full+(session?"progress":"status"),{method:session?"POST":"GET",headers:session?{Authorization:"Bearer "+session}:{},signal:AbortSignal.timeout(2400),cache:"no-store",credentials:"omit",redirect:"error"})
    const v=r.ok?await r.text():""
    if(session){if(v && Number.isFinite(JSON.parse(v).visited))next="ready"}
-   else if(["ClearShelf 0.26","ClearShelf 0.27","ClearShelf 0.30"].includes(v))next="ready"
+   else if(["ClearShelf 0.26","ClearShelf 0.27","ClearShelf 0.30","ClearShelf 0.31"].includes(v))next="ready"
    else if(/^ClearShelf( [0-9.]+)?$/.test(v))next="old"
   }catch{}
   if(id!==seq.current)return
   set(next)
-  if(next==="ready"){tell(prev=>prev.startsWith("За 10 секунд")?"":prev);deadline.current=0;wait(false);return}
-  if(deadline.current && Date.now()>=deadline.current){
-   deadline.current=0;wait(false);tell("За 10 секунд приложение не ответило. Откройте EXE вручную и проверьте доступ браузера к локальной сети.")
+  if(next==="ready"||next==="old"){
+   tell(prev=>prev.startsWith("Нет ответа.")?"":prev)
+   wait(false)
   }
  }
- function launch(){
-  tell("");deadline.current=Date.now()+10000;wait(true)
- }
+ function launch(){tell("");wait(true)}
  useEffect(()=>{
   probe()
   window.addEventListener("focus",probe)
-  const timer=setInterval(probe,waiting?2700:6000)
-  return ()=>{seq.current++;clearInterval(timer);window.removeEventListener("focus",probe)}
+  const timer=setInterval(probe,waiting?2600:6000)
+  const stop=waiting?window.setTimeout(()=>{
+   seq.current++
+   wait(false);set("offline")
+   tell("Нет ответа. Запустите EXE вручную. Если он уже открыт, проверьте разрешение на доступ к локальной сети для этого сайта.")
+  },6500):undefined
+  return ()=>{seq.current++;clearTimeout(stop);clearInterval(timer);window.removeEventListener("focus",probe)}
  },[waiting])
  async function connect(){
   lock(true);tell("")
@@ -442,20 +445,22 @@ function Connection({onChange}:{onChange:()=>void}){
   try{const r=await fetch(full+"open",{method:"POST",headers:{"X-ClearShelf":"1"},signal:AbortSignal.timeout(3000)});if(r.status!==204)throw Error();tell("Запрос передан. Если окно не появилось, откройте ClearShelf из трея.")}catch{tell("Запустите ClearShelf заново")}
  }
  if(access)return <div className={"connected "+state}><span role="status">{state==="ready"?"●　Компьютер подключён":state==="checking"?"Проверяем связь…":"Нет ответа от ClearShelf"}</span>{error&&<small>{error}</small>}<button disabled={state!=="ready"} onClick={activate}>Открыть в Windows ↗</button><button onClick={async()=>{try{if(state==="ready")await request("disconnect")}catch{}finally{location.replace(location.pathname)}}}>{state==="offline"?"Подключиться заново":t("Отключить")}</button></div>
+ const refreshed=performance.getEntriesByType("navigation").some(e=>(e as PerformanceNavigationTiming).type==="reload")
  const ready=state==="ready", checking=state==="checking"||waiting, old=state==="old"
  return <div className="connectCard">
  <img src="./logo.svg" width="48" height="48" alt=""/>
  <h2 role="status">{pending?"Подтвердите доступ на ПК":waiting?"Ждём ответа приложения…":checking?"Ищем ClearShelf…":ready?"ClearShelf на связи":old?"Обновите ClearShelf":windows?"Подключите ClearShelf":"ClearShelf для Windows"}</h2>
- <p>{pending?"Проверьте запрос в окне ClearShelf поверх других окон.":checking?waiting?"Разрешите браузеру открыть приложение. Значок появится в трее.":"Проверяем соединение с этим компьютером.":ready?"Разрешите доступ к программам, дискам и истории на 15 минут. Удаление подтверждается отдельно в Windows.":old?"Запустите новую версию, чтобы продолжить.":windows?"Впервые здесь? Скачайте и откройте EXE. Если вы уже разрешили запуск с сайта, нажмите «Запустить в трее».":"В браузере можно проверить размер папки без установки. Управление программами доступно в Windows."}</p>
+ <p>{pending?"Проверьте запрос в окне ClearShelf поверх других окон.":checking?waiting?"Если браузер не предложил открыть приложение, скачайте EXE и запустите его один раз.":"Проверяем соединение с этим компьютером.":ready&&refreshed?"После обновления вкладки подтвердите доступ ещё раз. Запускать EXE заново не нужно.":ready?"Разрешите доступ к программам, дискам и истории на 15 минут. Удаление подтверждается отдельно в Windows.":old?"Запустите новую версию, чтобы продолжить.":windows?"Сначала скачайте и откройте EXE. При первом запуске ClearShelf настроит кнопку для следующих посещений.":"В браузере можно проверить размер папки без установки. Управление программами доступно в Windows."}</p>
+ {waiting&&<div><a className="launch" href={release+download}>Скачать ClearShelf.exe</a><button onClick={()=>{wait(false);set("offline");tell("")}}>Отмена</button></div>}
  {checking||pending?<progress aria-label="Подключение"/>:<div>
- {ready?<button className="active" onClick={connect}>{t("Подключить")}</button>:<>
- {windows&&!old&&!error&&<a className="launch" href="clearshelf://open" onClick={launch}>{t("Запустить в трее")}</a>}
- <a className={old||error||!windows?"launch":"secondary"} href={release+download}>{windows?t("Скачать EXE без установки"):"Скачать ClearShelf"}</a>
+ {ready?<button className="active" onClick={connect}>{refreshed?"Подключиться снова":t("Подключить")}</button>:<>
+ {windows&&!old&&!error&&<a className="secondary" href="clearshelf://open" onClick={launch}>{t("Запустить в трее")}</a>}
+ <a className="launch" href={release+download}>{windows?t("Скачать EXE без установки"):"Скачать ClearShelf"}</a>
  {error&&windows&&!old&&<a className="secondary" href="clearshelf://open" onClick={launch}>Повторить запуск</a>}</>}
  </div>}
  {error&&!pending&&<p role="alert">{error}</p>}
  {!ready&&!checking&&<details><summary>Как подключиться и проверить файл</summary>
- <p>Откройте скачанный EXE. Для следующих запусков включите «Разрешить запуск с сайта» в настройках. Разрешите браузеру доступ к локальной сети и вернитесь на эту вкладку.</p>
+ <p>Откройте скачанный EXE. Версия 0.31 настраивает запуск автоматически. Если вы его отключили, включите «Разрешить запуск с сайта» в настройках. Разрешите браузеру доступ к локальной сети и вернитесь на эту вкладку.</p>
  <p>Если нет .NET Desktop и ASP.NET Core 8 x64, используйте <a href={release+"ClearShelf-Setup.exe"}>установщик для Windows</a>.</p>
  <p>Сборки Windows пока без цифровой подписи. Сверьте SHA-256 с SHA256SUMS.txt в релизе. <a href="https://github.com/SkobelkinZakhar/ClearShelf/blob/main/README.ru.md">Исходный код и лицензии ↗</a></p></details>}
  {!ready&&!checking&&<div className="connectionLinks"><button onClick={probe}>Проверить связь</button><a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Все версии ↗</a></div>}
@@ -472,7 +477,7 @@ function Portable(){
    const r=await request(action==="skip"?"integration?skip=1":"integration",undefined,action==="save"?JSON.stringify(options):undefined)
    if(r.disabled)return
    if(r.error)throw Error(r.error)
-   set(r.options);initial(r.first);repair(r.moved)
+   tell(r.warning||"");set(r.options);initial(r.first);repair(r.moved)
    show(action==="edit"||action==="check"&&r.first)
   }catch(e){tell(String(e));show(action!=="check"&&action!=="skip")}finally{lock(false)}
  }
@@ -485,14 +490,14 @@ function Portable(){
  if(!open)return null
  const cancel=()=>{if(!busy){if(first&&!moved)update("skip");else show(false)}}
  return <DialogFrame cancel={cancel}><h2>{moved?"Обновить ссылки на ClearShelf?":t("Настройте ClearShelf")}</h2>
- <p>{moved?"Путь к приложению изменился. Сохраните настройки, чтобы обновить ссылки.":"Все пункты необязательны. Их можно изменить в настройках."}</p>
+ <p>{moved?"Путь к приложению изменился. Сохраните настройки, чтобы обновить ссылки.":"Запуск с сайта настраивается автоматически. Доступ к данным всегда нужно подтверждать на ПК."}</p>
  <div className="portableChoices">{([
   ["web",t("Разрешить запуск с сайта"),"Добавить в Windows ссылку clearshelf://. Доступ к данным подтверждается отдельно."],
   ["shortcut",t("Создать ярлык на рабочем столе"),"Ярлык будет открывать этот EXE. Сначала сохраните его в постоянной папке."],
   ["tray",t("Сворачивать в трей"),"При сворачивании окно скроется. Двойной щелчок по значку вернёт его."]
  ] as const).map(([key,title,hint])=><label key={key}><input disabled={busy} type="checkbox" checked={options[key]} onChange={e=>set({...options,[key]:e.target.checked})}/><span><b>{title}</b><small>{hint}</small></span></label>)}</div>
  {error&&<p role="alert">{error}</p>}
- <div className="actionLine"><button disabled={busy} onClick={cancel}>{first?t("Пропустить"):t("Отмена")}</button><button disabled={busy} className="active" onClick={()=>update("save")}>{t("Сохранить")}</button></div></DialogFrame>
+ <div className="actionLine"><button disabled={busy} onClick={cancel}>{first?"Оставить как есть":t("Отмена")}</button><button disabled={busy} className="active" onClick={()=>update("save")}>{t("Сохранить")}</button></div></DialogFrame>
 }
 function Root(){
  const [epoch,change]=useState(0)
@@ -709,7 +714,7 @@ function App({connected}:{connected:()=>void}){
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>{t("Анализ")}</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{(!web||access)&&i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title={t("Настройки")}><span aria-hidden="true">⚙</span> {t("Настройки")}</button></div>
- <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?"Веб-версия":mode==="demo"?"Демонстрация":mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.30</small></div></aside>
+ <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?"Веб-версия":mode==="demo"?"Демонстрация":mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.31</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button onClick={()=>request("browser").then(ok=>{if(!ok)fail("Помощник недоступен. Закройте старую копию в трее и запустите ClearShelf снова.")}).catch(e=>fail(String(e)))}>{t("В браузере")} <Glyph n={8}/></button>}</header>
  {web&&!!access&&<Connection onChange={connected}/>}{(!web||access)&&<ScanStatus/>}

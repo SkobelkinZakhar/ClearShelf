@@ -14,10 +14,28 @@ sealed class Integration
     State? saved;
     public bool Tray => saved?.Options.Tray == true;
 
+    public string? Warning {get;private set;}
+    internal static bool ShouldRegister(bool? preference,string? command,string exe,string? previous,bool disabled) =>
+        preference!=false && !disabled && !Same(command,Launch(exe)) &&
+        (command==null || Matches(command,exe) || (previous!=null && Matches(command,previous)));
+
     public Integration()
     {
         try { saved = JsonSerializer.Deserialize<State>(File.ReadAllText(file)); }
-        catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException) {}
+        catch(FileNotFoundException){}
+        catch(DirectoryNotFoundException){}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){
+            Warning="Не удалось прочитать настройки запуска. Проверьте доступ к папке ClearShelf.";
+            return;
+        }
+        try{
+            using var root=Registry.CurrentUser.OpenSubKey(Key);
+            var cmd=Registered();
+            if(ShouldRegister(saved?.Options.Web,cmd,exe,saved?.Exe,Equals(root?.GetValue("PortableDisabled"),Marker)))Protocol(true);
+            else if(cmd!=null && !Same(cmd,Launch(exe)))Warning="Ссылка на сайт закреплена за другой копией. Запустите эту версию вручную.";
+        }catch(Exception){
+            Warning="Не удалось включить запуск с сайта. Можно подключиться, пока ClearShelf открыт.";
+        }
     }
 
     static string Launch(string path) => $"\"{path}\" --site";
@@ -102,7 +120,8 @@ sealed class Integration
                 File.Move(file+".new",file,true);
                 saved=state;
             }
-            return new { first=saved==null || moved && next==null, moved, options=next??old };
+            if(next!=null && next.Web && Matches(Registered(),exe))Warning=null;
+            return new { first=saved==null || moved && next==null, moved, options=next??old,warning=Warning };
         }
         catch(Exception)
         {
