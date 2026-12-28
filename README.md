@@ -1,23 +1,29 @@
 # <img src="site/logo.svg" width="32" alt=""> ClearShelf
 
-Бесплатное приложение для Windows без рекламы. Показывает, что занимает место на диске, помогает удалить ненужные программы и проверить оставшиеся файлы.
+[Русский](README.ru.md) · [Open the web app](https://skobelkinzakhar.github.io/ClearShelf/) · [All releases](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest)
 
-**[Скачать для Windows без установки](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe)** · [Установщик](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-Setup.exe) · [Открыть сайт](https://skobelkinzakhar.github.io/ClearShelf/) · [Все версии](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest)
+ClearShelf is a free, open-source Windows app for uninstalling software and finding out where your disk space went. No ads. The interface is currently in Russian.
 
-![Список программ в ClearShelf](doc/clearshelf/preview.png)
+**[Download portable EXE](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe)** · [Windows installer](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-Setup.exe)
 
-## Как пользоваться
+Choose the installer if you need help getting the required .NET 8 runtimes. Windows builds are unsigned.
 
-- **Программы.** Отметьте приложения и нажмите «Удалить выбранные». Проверьте список перед запуском.
-- **Место на диске.** Раскройте папку, чтобы увидеть размеры вложенных папок и файлов.
-- **Очистка.** Проверьте временные файлы и остатки программ. Крупные файлы выбирайте вручную.
+![Installed apps with size and uninstall actions](doc/clearshelf/preview.png)
 
-![Дерево папок и размеры файлов](doc/clearshelf/disk.png)
+- **Uninstall apps** individually or queue several for removal.
+- **Explore storage** by expanding folders and comparing sizes.
+- **Review cleanup suggestions** for temporary files and leftover entries. Choose large files manually.
 
-## В браузере
+![Disk usage by folder](doc/clearshelf/disk.png)
 
-Запустите ClearShelf.exe и нажмите «В браузере» в приложении. На сайте выберите «Подключить» и подтвердите доступ в Windows. Для удаления понадобится отдельное подтверждение на компьютере.
+## Use ClearShelf in your browser
 
-Без запущенного приложения на сайте можно проверить размер выбранной папки.
+Open the EXE once and enable website launch in Settings. After upgrading a portable copy, save that setting again. The website can then start ClearShelf in the Windows tray. Approve the 15-minute connection on your PC. Removal still needs local confirmation.
 
-[Сообщить о проблеме](https://github.com/SkobelkinZakhar/ClearShelf/issues) · [Руководство](ClearShelf/README.md) · [Лицензия](ClearShelf/LICENSE) · [Компоненты BCU](NOTICE)
+Without the app, you can analyze a folder you choose in the browser.
+
+## Contribute
+
+[Report a bug](https://github.com/SkobelkinZakhar/ClearShelf/issues) with your Windows version, steps to reproduce and expected result. Remove personal paths from screenshots. Please test cleanup changes with mock data.
+
+[ClearShelf license](ClearShelf/LICENSE) · [BCU and third-party notices](NOTICE) · [Developer guide in Russian](ClearShelf/README.md)
