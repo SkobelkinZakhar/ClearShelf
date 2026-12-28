@@ -9,6 +9,32 @@ static class Artwork
     [DllImport("user32.dll")]
     static extern bool DestroyIcon(IntPtr handle);
 
+    [ComImport,Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemImageFactory {
+        [PreserveSig] int GetImage(Size size,uint flags,out IntPtr bitmap);
+    }
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int SHCreateItemFromParsingName(string path,IntPtr context,ref Guid iid,out IShellItemImageFactory factory);
+    [DllImport("gdi32.dll")]
+    static extern bool DeleteObject(IntPtr handle);
+
+    internal static string? StorePath(string id) =>
+        Regex.IsMatch(id,@"\A[A-Za-z0-9.-]+_[A-Za-z0-9]+![A-Za-z0-9.-]+\z") ? @"shell:AppsFolder\"+id : null;
+
+    static string? StoreIcon(string id)
+    {
+        var iid=typeof(IShellItemImageFactory).GUID;
+        if(StorePath(id) is not string path || SHCreateItemFromParsingName(path,IntPtr.Zero,ref iid,out var factory)<0)return null;
+        try{
+            if(factory.GetImage(new Size(64,64),4,out var handle)<0 || handle==IntPtr.Zero)return null;
+            try{
+                using var bmp=Image.FromHbitmap(handle);
+                using var rgba=bmp.Clone(new Rectangle(Point.Empty,bmp.Size),PixelFormat.Format32bppArgb);
+                return Png(rgba);
+            }finally{DeleteObject(handle);}
+        }finally{Marshal.ReleaseComObject(factory);}
+    }
+
     public static string? Load(Package item,bool demo)
     {
         if(demo)
@@ -32,6 +58,7 @@ static class Artwork
         }
         try
         {
+            if(item.IsStore)return StoreIcon(item.DisplayIcon);
             var raw=Environment.ExpandEnvironmentVariables(item.DisplayIcon).Trim();
             var m=Regex.Match(raw,@",\s*(-?\d+)\s*$");
             int index=0;
