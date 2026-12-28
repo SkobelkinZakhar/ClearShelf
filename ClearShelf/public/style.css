@@ -227,3 +227,8 @@ aside strong>img{background:transparent;padding:0}
 .fileTree .diskLine button>strong{display:block;color:inherit;font:600 13px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:normal;margin:0;text-align:left}
 [data-theme=dark] .fileTree .diskLine button.branch[aria-expanded=true]>span:first-child{color:#71e4d6}
 .fileTree .diskLine button{min-height:27px}
+
+.portableChoices{display:grid;gap:6px;margin:16px 0}
+.portableChoices label{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:10px;background:#8198ad14;cursor:pointer}
+.portableChoices label:hover{background:#10b9a31a}
+.portableChoices small{display:block;opacity:.8;margin-top:4px;line-height:1.45}
