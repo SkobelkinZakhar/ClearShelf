@@ -122,14 +122,16 @@ static class Program
             Application.Run(new Host(Demo.ForScreen(),false,false,true));
             return Environment.ExitCode;
         }
-        if (args.Any(a => a is not ("--demo" or "--browser" or "--preview" or "--manage"))) return 2;
+        if (args.Any(a => a is not ("--demo" or "--browser" or "--preview" or "--manage" or "--site"))) return 2;
         bool demo = args.Contains("--demo");
         bool manage = !demo && !args.Contains("--preview");
         if (manage && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
         {
             manage = false;
         }
-        Application.Run(new Host(demo ? Demo.ForScreen() : new WindowsComputer(), manage, args.Contains("--browser") || string.Equals(Path.GetFileName(Environment.ProcessPath),"Browser.exe",StringComparison.OrdinalIgnoreCase)));
+        bool site=args.Contains("--site");
+        if(site && !manage)return 2;
+        Application.Run(new Host(demo ? Demo.ForScreen() : new WindowsComputer(), manage, site || args.Contains("--browser") || string.Equals(Path.GetFileName(Environment.ProcessPath),"Browser.exe",StringComparison.OrdinalIgnoreCase),site:site));
         return 0;
     }
 }

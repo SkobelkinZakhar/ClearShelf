@@ -400,7 +400,7 @@ function Connection({onChange}:{onChange:()=>void}){
   try{
    const r=await fetch(full+"status",{signal:AbortSignal.timeout(2400),cache:"no-store",credentials:"omit"})
    const v=await r.text()
-   set(["ClearShelf 0.26","ClearShelf 0.27"].includes(v)?"ready":v.startsWith("ClearShelf")?"old":"offline")
+   set(["ClearShelf 0.26","ClearShelf 0.27","ClearShelf 0.28"].includes(v)?"ready":v.startsWith("ClearShelf")?"old":"offline")
   }catch{set("offline")}
  }
  useEffect(()=>{
@@ -425,9 +425,9 @@ function Connection({onChange}:{onChange:()=>void}){
  if(access)return <div className="connected"><span>●　Компьютер подключён</span><button onClick={activate}>Открыть в Windows ↗</button><button onClick={async()=>{try{await request("disconnect")}finally{location.replace(location.pathname);location.reload()}}}>Отключить</button></div>
  return <div className="connectCard"><img src="./logo.svg" width="48" alt=""/>
  <h2>{state==="ready"?"ClearShelf запущен":state==="checking"?"Ищем ClearShelf…":state==="old"?"Обновите ClearShelf":"Подключите компьютер"}</h2>
- <p>{pending?"Подтвердите доступ в окне поверх остальных окон Windows.":state==="ready"?"На 15 минут откроется доступ к списку программ, дискам и истории. Удаление подтверждается отдельно на компьютере.":"Откройте приложение и разрешите браузеру доступ к локальной сети. Если программы ещё нет, скачайте её."}</p>
+ <p>{pending?"Подтвердите доступ в окне поверх остальных окон Windows.":state==="ready"?"На 15 минут откроется доступ к списку программ, дискам и истории. Удаление подтверждается отдельно на компьютере.":"Для запуска в трее откройте ClearShelf 0.28 один раз и разрешите запуск с сайта в настройках. Если браузер запросит доступ к локальной сети, разрешите его."}</p>
  <div>{state==="ready"?<button className="active" disabled={pending} onClick={connect}>Подключить</button>:<>
- {windows&&state!=="old"&&<a className="launch" href="clearshelf://open" onClick={()=>setTimeout(probe,2000)}>Запустить в Windows ↗</a>}
+ {windows&&state!=="old"&&<a className="launch" href="clearshelf://open" onClick={()=>setTimeout(probe,2000)}>Запустить в трее</a>}
  <a href={release+download}>{windows?"Скачать EXE без установки":"Скачать ClearShelf"}</a></>}
  <button disabled={pending} onClick={probe}>Проверить</button></div>
  {error&&<p role="alert">{error}</p>}
@@ -680,7 +680,7 @@ function App({connected}:{connected:()=>void}){
  <h4>Библиотека</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>Анализ</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title="Настройки"><span aria-hidden="true">⚙</span> Настройки</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.27</small></div></aside>
+ <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?"Этот компьютер":"Только просмотр"}<small>ClearShelf 0.28</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
  {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>В браузере <Glyph n={8}/></button>}</header>
  {web&&!!access&&<Connection onChange={connected}/>}{(!web||access)&&<ScanStatus/>}

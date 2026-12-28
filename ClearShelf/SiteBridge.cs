@@ -26,7 +26,7 @@ static class SiteBridge
             h["Access-Control-Allow-Private-Network"]="true";
             h.CacheControl="no-store";
             if(r.Method=="OPTIONS"){c.Response.StatusCode=204;return;}
-            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.27");return;}
+            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.28");return;}
             if(dispatch!=null && approve!=null && r.Method=="POST" && r.Path=="/connect" && r.Headers["X-ClearShelf"]=="1"){
                 if(!await prompt.WaitAsync(0)){c.Response.StatusCode=409;return;}
                 try{
@@ -82,7 +82,7 @@ static class SiteBridge
             using var k=Registry.CurrentUser.CreateSubKey(@"Software\Classes\clearshelf");
             k.SetValue("","URL:ClearShelf");k.SetValue("URL Protocol","");
             using var cmd=k.CreateSubKey(@"shell\open\command");
-            cmd.SetValue("",$"\"{exe}\" --manage");
+            cmd.SetValue("",$"\"{exe}\" --site");
             return true;
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException){return false;}
     }
