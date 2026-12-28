@@ -1,12 +1,12 @@
 {
-    "version": "0.29.0",
+    "version": "0.30.0",
     "description": "Uninstall Windows apps, inspect disk usage and review leftovers. Partial multilingual UI.",
     "homepage": "https://skobelkinzakhar.github.io/ClearShelf/",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.29.0/ClearShelf.exe",
-            "hash": "49a180762ae4273f7b05d18a7432685fa7219e8b4185ed48ae91cef09b4373e3"
+            "url": "https://github.com/SkobelkinZakhar/ClearShelf/releases/download/v0.30.0/ClearShelf.exe",
+            "hash": "5745ff61dbbd1eb4ef773c42145da699e020be781ac891029d87d6ad2e599075"
         }
     },
     "shortcuts": [["ClearShelf.exe", "ClearShelf"]],
