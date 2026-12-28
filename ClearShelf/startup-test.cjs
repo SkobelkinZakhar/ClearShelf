@@ -22,6 +22,7 @@ async function exercise(){
   await until(()=>find('.connected.ready'),'reconnect')
   return 'PASS'
  }
+ await until(()=>document.documentElement.lang==='en' && find('h1')?.innerText==='Apps','default English')
  await until(()=>find('a[href^="clearshelf:"]'),'no startup action')
  find('a[href^="clearshelf:"]').click()
  await until(()=>find('.connectCard progress'),'no waiting state')
@@ -35,7 +36,7 @@ async function exercise(){
  window.dispatchEvent(new Event('focus'))
  await until(()=>find('.connectCard button.active'),'no connect')
  find('.connectCard button.active').click()
- await until(()=>find('[role=alert]')?.innerText.includes('отменено'),'decline')
+ await until(()=>find('[role=alert]')?.innerText.includes('cancelled'),'decline')
  window.allowed=true
  find('.connectCard button.active').click()
  await until(()=>find('.connected.ready'),'session')
@@ -61,6 +62,7 @@ async function exercise(){
 }
 fs.writeFileSync(html,`<!doctype html><meta charset="utf-8"><div id="root"></div><script>
 window.reloading=performance.getEntriesByType('navigation')[0]?.type==='reload'
+if(!window.reloading)localStorage.setItem('cs-prefs','{}')
 window.answer=window.reloading
 window.onerror=(msg,url,line,col,error)=>window.failure=String(error?.stack||msg).slice(0,260)
 document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()})
