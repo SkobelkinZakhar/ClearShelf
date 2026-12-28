@@ -4,7 +4,7 @@
 
 [Open the web app](https://skobelkinzakhar.github.io/ClearShelf/) · [All releases](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest)
 
-ClearShelf is a free, open-source Windows app for uninstalling software and finding out where your disk space went. No ads. Russian UI with partial English, German, French and Spanish translations.
+ClearShelf is a free, open-source Windows app for uninstalling software and finding out where your disk space went. No ads. Russian UI with partial English, German, French, Spanish and Simplified Chinese translations.
 
 **[Download portable EXE](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe)** · [Windows installer](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-Setup.exe)
 
@@ -16,7 +16,9 @@ Choose the installer if you need help getting the required .NET 8 runtimes. Wind
 - **Explore storage** by expanding folders and comparing sizes.
 - **Review cleanup suggestions** for temporary files and leftover entries. Choose large files manually.
 
-![Disk usage by folder](doc/clearshelf/disk.png)
+On this sample drive, expanding Media → Exports reveals a single 45 GB video.
+
+![Disk usage tree with sample data](doc/clearshelf/disk-demo.gif)
 
 ## Use ClearShelf in your browser
 
