@@ -453,7 +453,7 @@ function Connection({onChange}:{onChange:()=>void}){
  <p>{pending?"Проверьте запрос в окне ClearShelf поверх других окон.":checking?waiting?"Если браузер не предложил открыть приложение, скачайте EXE и запустите его один раз.":"Проверяем соединение с этим компьютером.":ready&&refreshed?"После обновления вкладки подтвердите доступ ещё раз. Запускать EXE заново не нужно.":ready?"Разрешите доступ к программам, дискам и истории на 15 минут. Удаление подтверждается отдельно в Windows.":old?"Запустите новую версию, чтобы продолжить.":windows?"Сначала скачайте и откройте EXE. При первом запуске ClearShelf настроит кнопку для следующих посещений.":"В браузере можно проверить размер папки без установки. Управление программами доступно в Windows."}</p>
  {waiting&&<div><a className="launch" href={release+download}>Скачать ClearShelf.exe</a><button onClick={()=>{wait(false);set("offline");tell("")}}>Отмена</button></div>}
  {checking||pending?<progress aria-label="Подключение"/>:<div>
- {ready?<button className="active" onClick={connect}>{refreshed?"Подключиться снова":t("Подключить")}</button>:<>
+ {ready?<button className="active" onClick={connect}>{refreshed?t("Подключиться снова"):t("Подключить")}</button>:<>
  {windows&&!old&&!error&&<a className="secondary" href="clearshelf://open" onClick={launch}>{t("Запустить в трее")}</a>}
  <a className="launch" href={release+download}>{windows?t("Скачать EXE без установки"):"Скачать ClearShelf"}</a>
  {error&&windows&&!old&&<a className="secondary" href="clearshelf://open" onClick={launch}>Повторить запуск</a>}</>}
@@ -463,7 +463,7 @@ function Connection({onChange}:{onChange:()=>void}){
  <p>Откройте скачанный EXE. Версия 0.31 настраивает запуск автоматически. Если вы его отключили, включите «Разрешить запуск с сайта» в настройках. Разрешите браузеру доступ к локальной сети и вернитесь на эту вкладку.</p>
  <p>Если нет .NET Desktop и ASP.NET Core 8 x64, используйте <a href={release+"ClearShelf-Setup.exe"}>установщик для Windows</a>.</p>
  <p>Сборки Windows пока без цифровой подписи. Сверьте SHA-256 с SHA256SUMS.txt в релизе. <a href="https://github.com/SkobelkinZakhar/ClearShelf/blob/main/README.ru.md">Исходный код и лицензии ↗</a></p></details>}
- {!ready&&!checking&&<div className="connectionLinks"><button onClick={probe}>Проверить связь</button><a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Все версии ↗</a></div>}
+ {!ready&&!checking&&<div className="connectionLinks"><button onClick={probe}>{t("Проверить связь")}</button><a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Все версии ↗</a></div>}
  </div>
 }
 function Portable(){
@@ -704,6 +704,7 @@ function App({connected}:{connected:()=>void}){
   }catch(e){fail(String(e))}finally{operation("");wait(false)}
  }
  if(!web&&!token)return <main><h1>ClearShelf</h1>Откройте приложение и выберите «В браузере».</main>
+ const languagePicker=<select aria-label={t("Язык")} className="languagePicker" disabled={saving} value={prefs.language||"auto"} onChange={e=>save({...prefs,language:e.target.value})}>{languages.map((code,i)=><option key={code} value={code}>{[t("Автоматически"),"Русский","English","Deutsch","Español","Français","简体中文"][i]}</option>)}</select>
  const pages=pageNames.map(t)
  const subtitle=[t("Установленные приложения без системных компонентов"),"Игра определяется по записи Windows, команде удаления и папке установки","Удаление общих библиотек может нарушить работу других программ. Защищённые записи заблокированы.",smart?"Выберите категорию, чтобы проверить файлы перед очисткой":temp?"Выбранные файлы будут перенесены в корзину":"Перед очисткой записи реестра создаётся копия .reg",mode==="demo"?"Журнал демонстрации хранится до закрытия приложения":"Последние 500 действий хранятся на этом компьютере",mode==="demo"?"Демонстрация · изменения только до закрытия окна":"Общие для приложения и браузера на этом компьютере","Копии записей Windows, созданные перед очисткой ClearShelf","Объём папок и файлов","Оборудование, безопасность и обновления"][page]
  const icon=(a:Row)=>prefs.icons&&icons[a.key]?<img width="34" height="34" src={icons[a.key]!} alt=""/>:<i className={"c"+a.name.charCodeAt(0)%5}>{a.name[0]}</i>
@@ -711,11 +712,11 @@ function App({connected}:{connected:()=>void}){
  if(offline)return <div className="offline"><h1>ClearShelf</h1><h2>Подключение прервано</h2><p>{offline}</p><p>Если удаление уже началось, проверьте результат перед повтором. Команды автоматически не повторяются.</p><button className="active" onClick={()=>location.reload()}>Подключиться снова</button></div>
  return <div className={prefs.compact?"shell compact":"shell"}>
  <Menu/>{!web&&!!token&&<Portable/>}<aside><strong><img width="30" height="30" src="./logo.svg" alt=""/>ClearShelf</strong>
- <h4>Библиотека</h4>
+ <h4>{t("Библиотека")}</h4>
  {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>{t("Анализ")}</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{(!web||access)&&i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
- <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title={t("Настройки")}><span aria-hidden="true">⚙</span> {t("Настройки")}</button></div>
- <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?"Веб-версия":mode==="demo"?"Демонстрация":mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.31.1</small></div></aside>
- <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
+ <div className="toolsBottom">{page!==5&&languagePicker}<button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title={t("Настройки")}><span aria-hidden="true">⚙</span> {t("Настройки")}</button></div>
+ <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?t("Веб-версия"):mode==="demo"?t("Демонстрация"):mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.31.2</small></div></aside>
+ <main><header><div><h1>{pages[page]}</h1><small>{t(subtitle)}</small></div>
  {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button onClick={()=>request("browser").then(ok=>{if(!ok)fail("Помощник недоступен. Закройте старую копию в трее и запустите ClearShelf снова.")}).catch(e=>fail(String(e)))}>{t("В браузере")} <Glyph n={8}/></button>}</header>
  {web&&!!access&&<Connection onChange={connected}/>}{(!web||access)&&<ScanStatus/>}
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" из "+count.found:"проверено "+count.visited+" · найдено "+count.found}</div>:
@@ -725,7 +726,7 @@ function App({connected}:{connected:()=>void}){
  {web&&!access&&page!==5?<article className="welcome"><Connection onChange={connected}/>{page===7&&<iframe title="Анализ папки" className="folderApp" src="./files.html"/>}</article>:page===8?<Health mode={mode}/>:page===7?<Disk manage={mode!=="preview"} dense={prefs.denseDisk} clean={()=>{go(3);setSmart(true)}}/>:page===3&&smart?<Review mode={mode} records={rows.filter(a=>a.group==="leftovers").length} registry={()=>{setSmart(false);setTemp(false);filter(0)}}/>:page===3&&temp?<Backups temp mode={mode}/>:page===6?<Backups key="copies" mode={mode}/>:page===5?<article className="preferences">
  {!web&&mode==="manage"&&<button onClick={()=>window.dispatchEvent(new Event("portable"))}>{t("Запуск с сайта, ярлык и трей")}</button>}
  <h2>Оформление</h2>
- <label>{t("Язык")} / Language <select disabled={saving} value={prefs.language||"auto"} onChange={e=>save({...prefs,language:e.target.value})}>{languages.map((code,i)=><option key={code} value={code}>{[t("Автоматически"),"Русский","English","Deutsch","Español","Français"][i]}</option>)}</select></label>
+ <label>{t("Язык")} {languagePicker}</label>
  <div className="themes">{["system","light","dark"].map((theme,i)=><button key={theme} disabled={saving} aria-pressed={prefs.theme===theme} onClick={()=>save({...prefs,theme})}><span className={"swatch "+theme}/>{[t("По системе"),t("Светлая"),t("Тёмная")][i]}{prefs.theme===theme?" ✓":""}</button>)}</div>
  <label><input id="compact" type="checkbox" disabled={saving} checked={prefs.compact} onChange={e=>save({...prefs,compact:e.target.checked})}/>Компактные строки списка</label>
  <div className="sampleBox"><div className="sampleCaption"><b>Предпросмотр таблицы</b><span>Пример · 4 строки</span></div>

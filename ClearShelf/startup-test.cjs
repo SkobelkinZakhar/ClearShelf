@@ -41,6 +41,13 @@ async function exercise(){
  await until(()=>find('.connected.ready'),'session')
  find('.toolsBottom button').click()
  await until(()=>find('.previewTable'),'settings')
+ for(const code of ['zh','de','es','fr','en','ru']){
+  const picker=find('.languagePicker')
+  picker.value=code
+  picker.dispatchEvent(new Event('change',{bubbles:true}))
+  await until(()=>document.documentElement.lang===code && !picker.disabled,'language '+code)
+  if(code==='zh' && find('h1').innerText!=='设置')throw Error('Chinese settings')
+ }
  find('aside button').click()
  await until(()=>find('.connected.ready'),'return')
  window.answer=false

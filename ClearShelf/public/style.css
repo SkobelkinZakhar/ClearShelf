@@ -265,3 +265,5 @@ aside strong>img{background:transparent;padding:0}
 .connectCard summary{display:block;list-style:none}
 
 [data-theme=dark] .connectionLinks button{background:transparent;padding-inline:8px}
+
+aside .toolsBottom{flex-direction:column;align-items:stretch}aside .languagePicker{width:100%;min-width:0;font:inherit;font-size:13px;padding:5px 8px;margin-bottom:4px}

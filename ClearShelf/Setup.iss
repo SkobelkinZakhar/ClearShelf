@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId=ClearShelf.Windows
 AppName=ClearShelf
-AppVersion=0.31.1
+AppVersion=0.31.2
 DefaultDirName={localappdata}\Programs\ClearShelf
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
