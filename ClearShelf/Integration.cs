@@ -21,7 +21,7 @@ sealed class Integration
     }
 
     static string Launch(string path) => $"\"{path}\" --site";
-    static bool Matches(string? cmd,string exe) => Matches(cmd,exe) || Same(cmd,$"\"{exe}\" --manage");
+    internal static bool Matches(string? cmd,string exe) => Same(cmd,Launch(exe)) || Same(cmd,$"\"{exe}\" --manage");
     static bool Same(string? a,string? b) => string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     bool Known(string? target) => Same(target,exe) || (saved != null && Same(target,saved.Exe));
     string? Registered()
@@ -98,7 +98,7 @@ sealed class Integration
                 var state = new State(exe,next??old);
                 File.WriteAllText(file+".new",JsonSerializer.Serialize(state));
                 Apply(old,state.Options,moved,Protocol,Shortcut);
-                if(!moved && old.Web && state.Options.Web && !Same(current,Launch(exe)))Protocol(true);
+                if(!skip && !moved && old.Web && state.Options.Web && !Same(current,Launch(exe)))Protocol(true);
                 File.Move(file+".new",file,true);
                 saved=state;
             }

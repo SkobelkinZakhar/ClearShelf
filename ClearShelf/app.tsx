@@ -257,7 +257,7 @@ function ScanStatus(){
   async function poll(){
    try{
     const rows=await request("disk-progress")
-    if(live)set(rows)
+    if(live && Array.isArray(rows))set(rows)
    }catch{}
    if(live)timer=window.setTimeout(poll,1600)
   }
@@ -407,14 +407,14 @@ function Connection({onChange}:{onChange:()=>void}){
    const r=await fetch(full+(session?"progress":"status"),{method:session?"POST":"GET",headers:session?{Authorization:"Bearer "+session}:{},signal:AbortSignal.timeout(2400),cache:"no-store",credentials:"omit",redirect:"error"})
    const v=r.ok?await r.text():""
    if(session){if(v && Number.isFinite(JSON.parse(v).visited))next="ready"}
-   else if(["ClearShelf 0.26","ClearShelf 0.27","ClearShelf 0.28","ClearShelf 0.29"].includes(v))next="ready"
+   else if(["ClearShelf 0.26","ClearShelf 0.27","ClearShelf 0.30"].includes(v))next="ready"
    else if(/^ClearShelf( [0-9.]+)?$/.test(v))next="old"
   }catch{}
   if(id!==seq.current)return
   set(next)
-  if(next==="ready"){deadline.current=0;wait(false);return}
+  if(next==="ready"){tell(prev=>prev.startsWith("За 10 секунд")?"":prev);deadline.current=0;wait(false);return}
   if(deadline.current && Date.now()>=deadline.current){
-   deadline.current=0;wait(false);tell("Запуск не подтверждён. Откройте EXE вручную и проверьте разрешение на запуск с сайта.")
+   deadline.current=0;wait(false);tell("За 10 секунд приложение не ответило. Откройте EXE вручную и проверьте доступ браузера к локальной сети.")
   }
  }
  function launch(){
@@ -430,6 +430,7 @@ function Connection({onChange}:{onChange:()=>void}){
   lock(true);tell("")
   try{
    const r=await fetch(full+"connect",{method:"POST",headers:{"X-ClearShelf":"1"},credentials:"omit"})
+   if(r.status===409){tell("Запрос уже открыт. Проверьте окно ClearShelf на компьютере.");return}
    if(!r.ok)throw Error()
    const key=await r.text()
    if(!/^[A-F0-9]{64}$/.test(key))throw Error()
@@ -440,18 +441,24 @@ function Connection({onChange}:{onChange:()=>void}){
  async function activate(){
   try{const r=await fetch(full+"open",{method:"POST",headers:{"X-ClearShelf":"1"},signal:AbortSignal.timeout(3000)});if(r.status!==204)throw Error();tell("Запрос передан. Если окно не появилось, откройте ClearShelf из трея.")}catch{tell("Запустите ClearShelf заново")}
  }
- if(access)return <div className="connected"><span role="status">{state==="ready"?"●　Компьютер подключён":state==="checking"?"Проверяем связь…":"Связь не подтверждена. Обновите страницу."}</span>{error&&<small>{error}</small>}<button disabled={state!=="ready"} onClick={activate}>Открыть в Windows ↗</button><button onClick={async()=>{try{await request("disconnect")}finally{location.replace(location.pathname);location.reload()}}}>{t("Отключить")}</button></div>
- return <div className="connectCard"><img src="./logo.svg" width="48" alt=""/>
- <h2 role="status">{waiting?"Ждём ответа ClearShelf…":state==="ready"?"ClearShelf отвечает · доступ не предоставлен":state==="checking"?"Ищем ClearShelf…":state==="old"?"Обновите ClearShelf":t("Подключите компьютер")}</h2>
- <p>{waiting?"Если браузер спросит, разрешите открыть ClearShelf. Приложение может остаться в трее.":pending?"Подтвердите доступ в окне поверх остальных окон Windows.":state==="ready"?"На 15 минут откроется доступ к списку программ, дискам и истории. Удаление подтверждается отдельно на компьютере.":"Кнопка отправляет запрос Windows. Первый раз запустите EXE вручную и разрешите запуск с сайта. Браузеру может понадобиться доступ к локальной сети."}</p>
- <div>{state==="ready"?<button className="active" disabled={pending} onClick={connect}>{t("Подключить")}</button>:<>
- {windows&&!waiting&&state==="offline"&&<a className="launch" href="clearshelf://open" onClick={launch}>{t("Запустить в трее")}</a>}
- <a href={release+download}>{windows?t("Скачать EXE без установки"):"Скачать ClearShelf"}</a></>}
- <button disabled={pending} onClick={probe}>{t("Проверить")}</button></div>
- {error&&<p role="alert">{error}</p>}
- {windows&&state!=="ready"&&<p>Для EXE нужны .NET Desktop и ASP.NET Core 8 x64. <a href={release+"ClearShelf-Setup.exe"}>Установщик с проверкой .NET</a></p>}
- <a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Другие системы и версии ↗</a>
- <details><summary>Как проверить загрузку</summary><p>Windows-сборки пока без цифровой подписи. Сверьте SHA-256 файла с SHA256SUMS.txt в релизе. Для доступа к данным потребуется подтверждение на ПК.</p><a href="https://github.com/SkobelkinZakhar/ClearShelf/blob/main/README.ru.md">Исходный код и лицензии ↗</a></details>
+ if(access)return <div className={"connected "+state}><span role="status">{state==="ready"?"●　Компьютер подключён":state==="checking"?"Проверяем связь…":"Нет ответа от ClearShelf"}</span>{error&&<small>{error}</small>}<button disabled={state!=="ready"} onClick={activate}>Открыть в Windows ↗</button><button onClick={async()=>{try{if(state==="ready")await request("disconnect")}catch{}finally{location.replace(location.pathname)}}}>{state==="offline"?"Подключиться заново":t("Отключить")}</button></div>
+ const ready=state==="ready", checking=state==="checking"||waiting, old=state==="old"
+ return <div className="connectCard">
+ <img src="./logo.svg" width="48" height="48" alt=""/>
+ <h2 role="status">{pending?"Подтвердите доступ на ПК":waiting?"Ждём ответа приложения…":checking?"Ищем ClearShelf…":ready?"ClearShelf на связи":old?"Обновите ClearShelf":windows?"Подключите ClearShelf":"ClearShelf для Windows"}</h2>
+ <p>{pending?"Проверьте запрос в окне ClearShelf поверх других окон.":checking?waiting?"Разрешите браузеру открыть приложение. Значок появится в трее.":"Проверяем соединение с этим компьютером.":ready?"Разрешите доступ к программам, дискам и истории на 15 минут. Удаление подтверждается отдельно в Windows.":old?"Запустите новую версию, чтобы продолжить.":windows?"Впервые здесь? Скачайте и откройте EXE. Если вы уже разрешили запуск с сайта, нажмите «Запустить в трее».":"В браузере можно проверить размер папки без установки. Управление программами доступно в Windows."}</p>
+ {checking||pending?<progress aria-label="Подключение"/>:<div>
+ {ready?<button className="active" onClick={connect}>{t("Подключить")}</button>:<>
+ {windows&&!old&&!error&&<a className="launch" href="clearshelf://open" onClick={launch}>{t("Запустить в трее")}</a>}
+ <a className={old||error||!windows?"launch":"secondary"} href={release+download}>{windows?t("Скачать EXE без установки"):"Скачать ClearShelf"}</a>
+ {error&&windows&&!old&&<a className="secondary" href="clearshelf://open" onClick={launch}>Повторить запуск</a>}</>}
+ </div>}
+ {error&&!pending&&<p role="alert">{error}</p>}
+ {!ready&&!checking&&<details><summary>Как подключиться и проверить файл</summary>
+ <p>Откройте скачанный EXE. Для следующих запусков включите «Разрешить запуск с сайта» в настройках. Разрешите браузеру доступ к локальной сети и вернитесь на эту вкладку.</p>
+ <p>Если нет .NET Desktop и ASP.NET Core 8 x64, используйте <a href={release+"ClearShelf-Setup.exe"}>установщик для Windows</a>.</p>
+ <p>Сборки Windows пока без цифровой подписи. Сверьте SHA-256 с SHA256SUMS.txt в релизе. <a href="https://github.com/SkobelkinZakhar/ClearShelf/blob/main/README.ru.md">Исходный код и лицензии ↗</a></p></details>}
+ {!ready&&!checking&&<div className="connectionLinks"><button onClick={probe}>Проверить связь</button><a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Все версии ↗</a></div>}
  </div>
 }
 function Portable(){
@@ -463,6 +470,7 @@ function Portable(){
   lock(true);tell("")
   try{
    const r=await request(action==="skip"?"integration?skip=1":"integration",undefined,action==="save"?JSON.stringify(options):undefined)
+   if(r.disabled)return
    if(r.error)throw Error(r.error)
    set(r.options);initial(r.first);repair(r.moved)
    show(action==="edit"||action==="check"&&r.first)
@@ -697,13 +705,13 @@ function App({connected}:{connected:()=>void}){
  const loaded=Object.keys(icons).length
  if(offline)return <div className="offline"><h1>ClearShelf</h1><h2>Подключение прервано</h2><p>{offline}</p><p>Если удаление уже началось, проверьте результат перед повтором. Команды автоматически не повторяются.</p><button className="active" onClick={()=>location.reload()}>Подключиться снова</button></div>
  return <div className={prefs.compact?"shell compact":"shell"}>
- <Menu/>{!web&&mode==="manage"&&<Portable/>}<aside><strong><img width="30" height="30" src="./logo.svg" alt=""/>ClearShelf</strong>
+ <Menu/>{!web&&!!token&&<Portable/>}<aside><strong><img width="30" height="30" src="./logo.svg" alt=""/>ClearShelf</strong>
  <h4>Библиотека</h4>
- {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>{t("Анализ")}</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
+ {[0,1,2,3,4,6,7,8].map(i=><div key={pages[i]}>{i===3&&<h4>{t("Анализ")}</h4>}<button disabled={busy} className={page===i?"active":""} onClick={()=>go(i)}><Glyph n={i===8?2:i===6?7:i}/>{pages[i]}<b>{(!web||access)&&i<5&&<>{i===4?log.length:rows.filter(r=>r.group===groups[i]||i===0&&store(r)).length}</>}</b></button></div>)}
  <div className="toolsBottom"><button className={page===5?"active":""} disabled={busy} onClick={()=>go(5)} title={t("Настройки")}><span aria-hidden="true">⚙</span> {t("Настройки")}</button></div>
- <div className="bottom"><span>●</span> {mode==="demo"?"Демонстрация":mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.29</small></div></aside>
+ <div className="bottom"><span>{web&&!access?"○":"●"}</span> {web&&!access?"Веб-версия":mode==="demo"?"Демонстрация":mode==="manage"?t("Этот компьютер"):t("Только просмотр")}<small>ClearShelf 0.30</small></div></aside>
  <main><header><div><h1>{pages[page]}</h1><small>{subtitle}</small></div>
- {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button disabled={busy} onClick={()=>request("browser").catch(e=>fail(String(e)))}>{t("В браузере")} <Glyph n={8}/></button>}</header>
+ {!web&&("chrome" in window&&(window as any).chrome.webview)&&<button onClick={()=>request("browser").then(ok=>{if(!ok)fail("Помощник недоступен. Закройте старую копию в трее и запустите ClearShelf снова.")}).catch(e=>fail(String(e)))}>{t("В браузере")} <Glyph n={8}/></button>}</header>
  {web&&!!access&&<Connection onChange={connected}/>}{(!web||access)&&<ScanStatus/>}
  {scan?<div className="scan" role="status"><progress max={count.found||1} value={count.checkedFiles||undefined}/>{count.stage} · {count.checkedFiles?count.checkedFiles+" из "+count.found:"проверено "+count.visited+" · найдено "+count.found}</div>:
  active?<div className="scan" role="status"><progress/> Ожидание · {active}</div>:null}

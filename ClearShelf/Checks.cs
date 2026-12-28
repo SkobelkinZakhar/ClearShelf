@@ -2,6 +2,12 @@ static class Checks
 {
     public static int Run()
     {
+        const string exe=@"C:\Test Folder\ClearShelf.exe";
+        if(Integration.Matches(null,exe) || Integration.Matches("",exe) ||
+           !Integration.Matches($"\"{exe}\" --site",exe) ||
+           !Integration.Matches($"\"{exe.ToUpperInvariant()}\" --manage",exe) ||
+           Integration.Matches($"\"{exe}\" --site extra",exe) ||
+           Integration.Matches("\"other.exe\" --site",exe))return 106;
         var off=new Choices(false,false,false);
         var on=new Choices(true,true,true);
         var changes=new List<bool>();

@@ -131,7 +131,16 @@ static class Program
         }
         bool site=args.Contains("--site");
         if(site && !manage)return 2;
-        Application.Run(new Host(demo ? Demo.ForScreen() : new WindowsComputer(), manage, site || args.Contains("--browser") || string.Equals(Path.GetFileName(Environment.ProcessPath),"Browser.exe",StringComparison.OrdinalIgnoreCase),site:site));
+        bool browser = args.Contains("--browser") || string.Equals(Path.GetFileName(Environment.ProcessPath),"Browser.exe",StringComparison.OrdinalIgnoreCase);
+        bool primary=true;
+        using var wake = manage ? new EventWaitHandle(false,EventResetMode.AutoReset,
+            @"Local\ClearShelf.Show."+WindowsIdentity.GetCurrent().User!.Value,out primary) : null;
+        if(wake!=null && !primary){
+            if(!site && !browser)wake.Set();
+            if(browser && !site)System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://skobelkinzakhar.github.io/ClearShelf/"){UseShellExecute=true});
+            return 0;
+        }
+        Application.Run(new Host(demo ? Demo.ForScreen() : new WindowsComputer(), manage, site || browser,site:site,wake:wake));
         return 0;
     }
 }

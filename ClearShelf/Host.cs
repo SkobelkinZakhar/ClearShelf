@@ -33,9 +33,10 @@ sealed class Host : Form
     string Link => origin + "/#" + token;
     volatile bool running;
 
-    public Host(IComputer pc, bool allow, bool browser, bool smoke=false, bool site=false)
+    public Host(IComputer pc, bool allow, bool browser, bool smoke=false, bool site=false, EventWaitHandle? wake=null)
     {
         if(smoke && pc is not Demo) throw new InvalidOperationException();
+        startupFixture=smoke;
         computer = pc;
         disk=new DiskPool(pc is Demo);
         backups=new BackupList(pc is Demo);
@@ -45,7 +46,7 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.29.0";
+        Text = "ClearShelf 0.30.0";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -63,10 +64,15 @@ sealed class Host : Form
             }
         };
         WebApplication? bridge=null;
+        RegisteredWaitHandle? listener=null;
+        if(manage && pc is not Demo)integration=new Integration();
+        var loading=new Label { Dock=DockStyle.Fill, Text="ClearShelf   ·   Запуск…",TextAlign=ContentAlignment.MiddleCenter,
+            Font=new Font("Segoe UI",15),BackColor=Color.FromArgb(20,38,58),ForeColor=Color.White };
+        Controls.Add(loading);
         Resize += (_,_)=>{
             if(WindowState==FormWindowState.Minimized && Visible && integration?.Tray==true)Browser(false);
         };
-        FormClosed += (_,_)=>{bridge?.Lifetime.StopApplication();tray?.Dispose();trayMenu?.Dispose();disk.Stop();server.Lifetime.StopApplication();};
+        FormClosed += (_,_)=>{listener?.Unregister(null);bridge?.Lifetime.StopApplication();tray?.Dispose();trayMenu?.Dispose();disk.Stop();server.Lifetime.StopApplication();};
         Shown += async (_,_)=>{
             try
             {
@@ -76,17 +82,39 @@ sealed class Host : Form
                     ()=>BeginInvoke(new Action(BringBack)),
                     ()=>Approve("Подключить сайт?", "https://skobelkinzakhar.github.io/ClearShelf/\r\n\r\nНа 15 минут откроется доступ к программам, путям файлов, размерам папок и истории. Удаление требует отдельного подтверждения в Windows. Если вы не открывали сайт, отмените запрос.","Подключить"),
                     c=>Api(c,true));
+                bridgeReady=bridge!=null;
+                if(site && bridge==null){
+                    MessageBox.Show("Не удалось запустить помощник. Закройте старую версию ClearShelf в трее и повторите запуск.","ClearShelf");
+                    Close();return;
+                }
                 disk.Start(disk.SystemDrive);
                 if (browser && (!manage || computer is Demo)) { Browser(); return; }
                 var view = new WebView2 {Dock=DockStyle.Fill,CreationProperties=new CoreWebView2CreationProperties {
                     UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClearShelf",!manage && pc is not Demo?"ViewReadOnly":"View") }};
                 Controls.Add(view);
+                loading.BringToFront();
+                view.DefaultBackgroundColor=loading.BackColor;
                 try { await view.EnsureCoreWebView2Async(); }
                 catch { if(smoke){Environment.ExitCode=44;Close();return;} Controls.Remove(view); view.Dispose(); Browser(!site); return; }
                 view.CoreWebView2.NavigationStarting += (_,e)=>e.Cancel=!e.Uri.StartsWith(origin+"/",StringComparison.Ordinal);
                 view.CoreWebView2.NewWindowRequested += (_,e)=>e.Handled=true;
-                view.Source = new Uri(Link);
-                if(browser){browserOpened=true;Browser(!site);}
+                view.NavigationCompleted+=(_,e)=>{
+                    if(e.IsSuccess){loading.Visible=false;view.BringToFront();}
+                    else {loading.Text="Не удалось загрузить интерфейс. Нажмите, чтобы повторить.";loading.BringToFront();}
+                };
+                loading.Click+=(_,_)=>{if(view.CoreWebView2!=null){view.BringToFront();view.Reload();}};
+                if(smoke){
+                    Browser(false);
+                    if(Visible || tray?.Visible!=true || desktopLoaded)throw new InvalidOperationException();
+                    LoadDesktop(view);
+                    Show();
+                    if(!desktopLoaded)throw new InvalidOperationException();
+                }
+                else if(!browser || Visible && Opacity>0)LoadDesktop(view);
+                if(wake!=null)listener=ThreadPool.RegisterWaitForSingleObject(wake,(_,_)=>{
+                    try{BeginInvoke(new Action(BringBack));}catch(InvalidOperationException){}
+                },null,Timeout.Infinite,false);
+                if(browser && Opacity==0){browserOpened=true;Browser(!site);}
                 if(smoke)
                 {
                     Environment.ExitCode=41;
@@ -94,6 +122,10 @@ sealed class Host : Form
                     {
                         await Task.Delay(150);
                         if(await view.ExecuteScriptAsync("document.querySelectorAll('.name').length")!="5") continue;
+                        if(await view.ExecuteScriptAsync("document.querySelectorAll('dialog[open] .portableChoices input:not(:checked)').length")!="3") continue;
+                        await view.ExecuteScriptAsync("document.querySelector('dialog[open] .actionLine button').click()");
+                        await Task.Delay(300);
+                        if(await view.ExecuteScriptAsync("!!document.querySelector('dialog[open]')")!="false")break;
                         if(disk.Summary() is not object[] {Length:2})break;
                         await view.ExecuteScriptAsync("document.querySelectorAll('aside button')[6].click()");
                         await Task.Delay(350);
@@ -297,9 +329,17 @@ sealed class Host : Form
         return Consent.Ask(title,text,label,prefs.Theme,Icon);
     }
     Integration? integration;
+    readonly bool startupFixture;
+    bool desktopLoaded;
+    void LoadDesktop(WebView2 view){
+        if(desktopLoaded || view.CoreWebView2==null)return;
+        view.Source=new Uri(Link);
+        desktopLoaded=true;
+    }
     void BringBack(){
-        if(!Visible){
-            if(!Controls.OfType<WebView2>().Any())return;
+        if(!Visible || Opacity==0){
+            if(Controls.OfType<WebView2>().FirstOrDefault() is not {} view)return;
+            LoadDesktop(view);
             WindowState=FormWindowState.Normal;ShowInTaskbar=true;Opacity=1;Show();browserOpened=true;
         }
         WindowState=FormWindowState.Normal;Show();TopMost=true;Activate();TopMost=false;
@@ -312,6 +352,7 @@ sealed class Host : Form
     ContextMenuStrip? trayMenu;
     volatile bool browserLoaded;
     bool browserOpened;
+    volatile bool bridgeReady;
     async void Browser(bool launch=true)
     {
         ShowInTaskbar=false;
@@ -468,7 +509,12 @@ sealed class Host : Form
             return;
         }
         if(path=="/integration"){
-            if(remote || !manage || computer is Demo || !HttpMethods.IsPost(r.Method)){res.StatusCode=403;return;}
+            if(remote || !HttpMethods.IsPost(r.Method)){res.StatusCode=403;return;}
+            if(startupFixture && computer is Demo){
+                await res.WriteAsJsonAsync(new { first=!r.Query.ContainsKey("skip"),moved=false,options=new Choices(false,false,false) });
+                return;
+            }
+            if(!manage || computer is Demo){await res.WriteAsJsonAsync(new{disabled=true});return;}
             var next=r.ContentLength is >0 and <512
                 ? await System.Text.Json.JsonSerializer.DeserializeAsync<Choices>(r.Body,new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
                 : null;
@@ -584,7 +630,7 @@ sealed class Host : Form
                 for(int i=0;i<results.Length;i++)journal.Add("Реестр · "+inventory[keys[i]].Name,results[i]);
                 await res.WriteAsJsonAsync(results);
             }
-            else if(path=="/browser") { Invoke(new Action(()=>{browserOpened=true;Open();})); await res.WriteAsJsonAsync(true); }
+            else if(path=="/browser") { if(manage && computer is not Demo && !bridgeReady){await res.WriteAsJsonAsync(false);return;} Invoke(new Action(()=>{browserOpened=true;Open();})); await res.WriteAsJsonAsync(true); }
             else if(path=="/run" && (manage || computer is Demo) && inventory.TryGetValue(r.Query["key"].ToString(),out var p))
             {
                 running=true;
