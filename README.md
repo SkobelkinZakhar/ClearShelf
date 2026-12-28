@@ -4,7 +4,7 @@
 
 [Open the web app](https://skobelkinzakhar.github.io/ClearShelf/) · [All releases](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest)
 
-ClearShelf is a free, open-source Windows app for uninstalling software and finding out where your disk space went. No ads. Russian UI with partial English, German, French, Spanish and Simplified Chinese translations.
+ClearShelf is a free, open-source Windows app for uninstalling software and finding out where your disk space went. No ads. English by default. Russian, German, French, Spanish and Simplified Chinese are available with varying translation coverage.
 
 **[Download portable EXE](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe)** · [Windows installer](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-Setup.exe)
 

@@ -82,8 +82,8 @@ jobs:
           test -s ClearShelf-Setup.exe
           test "$(stat -c %s ClearShelf.exe)" -lt 10000000
           sha256sum *.exe *linux*.tar.gz > SHA256SUMS.txt
-          if ! gh release view v0.31.3 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v0.31.3 *.exe *linux*.tar.gz SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.31.3 · Обратная связь через GitHub" --notes-file ../RELEASE.md --latest
+          if ! gh release view v0.32.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.32.0 *.exe *linux*.tar.gz SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ClearShelf 0.32.0 · English interface" --notes-file ../RELEASE.md --latest
           fi
   mac:
     strategy:
@@ -118,9 +118,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh release view v0.31.3 -R "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA" ]; then
+          if [ "$(gh release view v0.32.0 -R "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA" ]; then
             sha256sum *.tar.gz > SHA256SUMS-macOS.txt
-            gh release upload v0.31.3 -R "$GITHUB_REPOSITORY" *.tar.gz SHA256SUMS-macOS.txt
+            gh release upload v0.32.0 -R "$GITHUB_REPOSITORY" *.tar.gz SHA256SUMS-macOS.txt
           fi
   pages:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
