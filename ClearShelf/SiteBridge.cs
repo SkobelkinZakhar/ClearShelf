@@ -26,7 +26,7 @@ static class SiteBridge
             h["Access-Control-Allow-Private-Network"]="true";
             h.CacheControl="no-store";
             if(r.Method=="OPTIONS"){c.Response.StatusCode=204;return;}
-            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.28");return;}
+            if(r.Method=="GET"&&r.Path=="/status"){await c.Response.WriteAsync(approve==null?"ClearShelf":"ClearShelf 0.29");return;}
             if(dispatch!=null && approve!=null && r.Method=="POST" && r.Path=="/connect" && r.Headers["X-ClearShelf"]=="1"){
                 if(!await prompt.WaitAsync(0)){c.Response.StatusCode=409;return;}
                 try{

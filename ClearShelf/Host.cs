@@ -45,7 +45,7 @@ sealed class Host : Form
         prefs=pc is Demo ? new() : Preferences.Load();
         manage = allow;
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Text = "ClearShelf 0.28.0";
+        Text = "ClearShelf 0.29.0";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1170,735);
         MinimumSize = new(740,520);
@@ -438,7 +438,7 @@ sealed class Host : Form
             {
                 if(r.Query.ContainsKey("theme"))
                 {
-                    var next=new Preferences(r.Query["theme"].ToString(),r.Query["confirm"]!="false",r.Query["compact"]=="true",r.Query["measure"]!="false",r.Query["icons"]!="false",r.Query["approximate"]!="false",r.Query["denseDisk"]!="false");
+                    var next=new Preferences(r.Query["theme"].ToString(),r.Query["confirm"]!="false",r.Query["compact"]=="true",r.Query["measure"]!="false",r.Query["icons"]!="false",r.Query["approximate"]!="false",r.Query["denseDisk"]!="false",r.Query["language"].FirstOrDefault()??"auto");
                     if(!next.Valid){res.StatusCode=400;return;}
                     if(computer is not Demo)
                     {

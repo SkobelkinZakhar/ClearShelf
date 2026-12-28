@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [Open the web app](https://skobelkinzakhar.github.io/ClearShelf/) · [All releases](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest)
 
-ClearShelf is a free, open-source Windows app for uninstalling software and finding out where your disk space went. No ads. The interface is currently in Russian.
+ClearShelf is a free, open-source Windows app for uninstalling software and finding out where your disk space went. No ads. Russian UI with partial English, German, French and Spanish translations.
 
 **[Download portable EXE](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf.exe)** · [Windows installer](https://github.com/SkobelkinZakhar/ClearShelf/releases/latest/download/ClearShelf-Setup.exe)
 
@@ -21,6 +21,13 @@ Choose the installer if you need help getting the required .NET 8 runtimes. Wind
 Open the EXE once and enable website launch in Settings. After upgrading a portable copy, save that setting again. The website can then start ClearShelf in the Windows tray. Approve the 15-minute connection on your PC. Removal still needs local confirmation.
 
 Without the app, you can analyze a folder you choose in the browser.
+
+## Scoop
+
+```powershell
+scoop bucket add clearshelf https://github.com/SkobelkinZakhar/ClearShelf
+scoop install clearshelf/clearshelf
+```
 
 ## Contribute
 
