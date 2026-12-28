@@ -23,3 +23,7 @@
 Без запущенного приложения на сайте можно проверить размер выбранной папки.
 
 [Сообщить о проблеме](https://github.com/SkobelkinZakhar/ClearShelf/issues) · [Руководство](ClearShelf/README.md) · [Лицензия](ClearShelf/LICENSE) · [Компоненты BCU](NOTICE)
+
+## Проверка загрузки
+
+У Windows-сборок пока нет цифровой подписи. В папке загрузки выполните в PowerShell Get-FileHash .\ClearShelf.exe -Algorithm SHA256 и сравните результат с SHA256SUMS.txt из того же релиза. Совпадение подтверждает целостность файла. Код ClearShelf распространяется по [MIT](ClearShelf/LICENSE), компоненты BCU — по [Apache 2.0](Licence.txt) с [уведомлениями](NOTICE).

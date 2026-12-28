@@ -34,3 +34,7 @@ scoop install clearshelf/clearshelf
 [Report a bug](https://github.com/SkobelkinZakhar/ClearShelf/issues) with your Windows version, steps to reproduce and expected result. Remove personal paths from screenshots. Please test cleanup changes with mock data.
 
 [ClearShelf license](ClearShelf/LICENSE) · [BCU and third-party notices](NOTICE) · [Developer guide in Russian](ClearShelf/README.md)
+
+## Verify a download
+
+Windows builds are unsigned. Compare the output of Get-FileHash .\ClearShelf.exe -Algorithm SHA256 with SHA256SUMS.txt from the same release. A matching hash checks file integrity. ClearShelf code is [MIT](ClearShelf/LICENSE). Bundled BCU code retains its [Apache 2.0 license](Licence.txt) and [notices](NOTICE).

@@ -397,43 +397,61 @@ function Connection({onChange}:{onChange:()=>void}){
  const [state,set]=useState("checking"),[pending,lock]=useState(false),[error,tell]=useState("")
  const windows=/Win/.test(navigator.platform)
  const download=windows?"ClearShelf.exe":/Mac/.test(navigator.platform)?"ClearShelf-osx-arm64.tar.gz":"ClearShelf-linux-x64.tar.gz"
+ const seq=useRef(0),deadline=useRef(0)
+ const [waiting,wait]=useState(false)
  async function probe(){
+  const id=++seq.current
+  let next="offline"
   try{
-   const r=await fetch(full+"status",{signal:AbortSignal.timeout(2400),cache:"no-store",credentials:"omit"})
-   const v=await r.text()
-   set(["ClearShelf 0.26","ClearShelf 0.27","ClearShelf 0.28","ClearShelf 0.29"].includes(v)?"ready":v.startsWith("ClearShelf")?"old":"offline")
-  }catch{set("offline")}
+   const session=access
+   const r=await fetch(full+(session?"progress":"status"),{method:session?"POST":"GET",headers:session?{Authorization:"Bearer "+session}:{},signal:AbortSignal.timeout(2400),cache:"no-store",credentials:"omit",redirect:"error"})
+   const v=r.ok?await r.text():""
+   if(session){if(v && Number.isFinite(JSON.parse(v).visited))next="ready"}
+   else if(["ClearShelf 0.26","ClearShelf 0.27","ClearShelf 0.28","ClearShelf 0.29"].includes(v))next="ready"
+   else if(/^ClearShelf( [0-9.]+)?$/.test(v))next="old"
+  }catch{}
+  if(id!==seq.current)return
+  set(next)
+  if(next==="ready"){deadline.current=0;wait(false);return}
+  if(deadline.current && Date.now()>=deadline.current){
+   deadline.current=0;wait(false);tell("Запуск не подтверждён. Откройте EXE вручную и проверьте разрешение на запуск с сайта.")
+  }
+ }
+ function launch(){
+  tell("");deadline.current=Date.now()+10000;wait(true)
  }
  useEffect(()=>{
-  if(access)return
   probe()
   window.addEventListener("focus",probe)
-  const timer=setInterval(probe,6000)
-  return ()=>{clearInterval(timer);window.removeEventListener("focus",probe)}
- },[])
+  const timer=setInterval(probe,waiting?2700:6000)
+  return ()=>{seq.current++;clearInterval(timer);window.removeEventListener("focus",probe)}
+ },[waiting])
  async function connect(){
   lock(true);tell("")
   try{
    const r=await fetch(full+"connect",{method:"POST",headers:{"X-ClearShelf":"1"},credentials:"omit"})
    if(!r.ok)throw Error()
-   access=await r.text()
+   const key=await r.text()
+   if(!/^[A-F0-9]{64}$/.test(key))throw Error()
+   access=key
    onChange()
   }catch{tell("Подключение отменено. Проверьте окно ClearShelf в Windows.");probe()}finally{lock(false)}
  }
  async function activate(){
-  try{await fetch(full+"open",{method:"POST",headers:{"X-ClearShelf":"1"}})}catch{tell("Запустите ClearShelf заново")}
+  try{const r=await fetch(full+"open",{method:"POST",headers:{"X-ClearShelf":"1"},signal:AbortSignal.timeout(3000)});if(r.status!==204)throw Error();tell("Запрос передан. Если окно не появилось, откройте ClearShelf из трея.")}catch{tell("Запустите ClearShelf заново")}
  }
- if(access)return <div className="connected"><span>●　Компьютер подключён</span><button onClick={activate}>Открыть в Windows ↗</button><button onClick={async()=>{try{await request("disconnect")}finally{location.replace(location.pathname);location.reload()}}}>{t("Отключить")}</button></div>
+ if(access)return <div className="connected"><span role="status">{state==="ready"?"●　Компьютер подключён":state==="checking"?"Проверяем связь…":"Связь не подтверждена. Обновите страницу."}</span>{error&&<small>{error}</small>}<button disabled={state!=="ready"} onClick={activate}>Открыть в Windows ↗</button><button onClick={async()=>{try{await request("disconnect")}finally{location.replace(location.pathname);location.reload()}}}>{t("Отключить")}</button></div>
  return <div className="connectCard"><img src="./logo.svg" width="48" alt=""/>
- <h2>{state==="ready"?"ClearShelf запущен":state==="checking"?"Ищем ClearShelf…":state==="old"?"Обновите ClearShelf":t("Подключите компьютер")}</h2>
- <p>{pending?"Подтвердите доступ в окне поверх остальных окон Windows.":state==="ready"?"На 15 минут откроется доступ к списку программ, дискам и истории. Удаление подтверждается отдельно на компьютере.":"Для запуска в трее откройте ClearShelf 0.29 один раз и разрешите запуск с сайта в настройках. Если браузер запросит доступ к локальной сети, разрешите его."}</p>
+ <h2 role="status">{waiting?"Ждём ответа ClearShelf…":state==="ready"?"ClearShelf отвечает · доступ не предоставлен":state==="checking"?"Ищем ClearShelf…":state==="old"?"Обновите ClearShelf":t("Подключите компьютер")}</h2>
+ <p>{waiting?"Если браузер спросит, разрешите открыть ClearShelf. Приложение может остаться в трее.":pending?"Подтвердите доступ в окне поверх остальных окон Windows.":state==="ready"?"На 15 минут откроется доступ к списку программ, дискам и истории. Удаление подтверждается отдельно на компьютере.":"Кнопка отправляет запрос Windows. Первый раз запустите EXE вручную и разрешите запуск с сайта. Браузеру может понадобиться доступ к локальной сети."}</p>
  <div>{state==="ready"?<button className="active" disabled={pending} onClick={connect}>{t("Подключить")}</button>:<>
- {windows&&state!=="old"&&<a className="launch" href="clearshelf://open" onClick={()=>setTimeout(probe,2000)}>{t("Запустить в трее")}</a>}
+ {windows&&!waiting&&state==="offline"&&<a className="launch" href="clearshelf://open" onClick={launch}>{t("Запустить в трее")}</a>}
  <a href={release+download}>{windows?t("Скачать EXE без установки"):"Скачать ClearShelf"}</a></>}
  <button disabled={pending} onClick={probe}>{t("Проверить")}</button></div>
  {error&&<p role="alert">{error}</p>}
  {windows&&state!=="ready"&&<p>Для EXE нужны .NET Desktop и ASP.NET Core 8 x64. <a href={release+"ClearShelf-Setup.exe"}>Установщик с проверкой .NET</a></p>}
  <a href="https://github.com/SkobelkinZakhar/ClearShelf/releases/latest">Другие системы и версии ↗</a>
+ <details><summary>Как проверить загрузку</summary><p>Windows-сборки пока без цифровой подписи. Сверьте SHA-256 файла с SHA256SUMS.txt в релизе. Для доступа к данным потребуется подтверждение на ПК.</p><a href="https://github.com/SkobelkinZakhar/ClearShelf/blob/main/README.ru.md">Исходный код и лицензии ↗</a></details>
  </div>
 }
 function Portable(){
